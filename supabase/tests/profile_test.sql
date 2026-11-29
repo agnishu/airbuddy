@@ -1,0 +1,39 @@
+-- Consent on profile setup. Run with: npm run test:db
+\set ON_ERROR_STOP on
+
+create function pg_temp.check(ok boolean, what text) returns void language plpgsql as $$
+begin
+  if not ok then raise exception 'FAILED: %', what; end if;
+  raise notice 'ok: %', what;
+end;
+$$;
+
+insert into auth.users (id, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-00000000000a', '{"full_name": "Asha Rao"}'),
+  ('00000000-0000-0000-0000-00000000000b', '{"full_name": "Bela Shah"}');
+
+select pg_temp.check((select terms_accepted_at from profiles where full_name = 'Asha Rao') is null, 'new riders have not accepted the terms');
+
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select accept_terms();
+reset role;
+select terms_accepted_at as first_time from profiles where full_name = 'Asha Rao' \gset
+select pg_temp.check(:'first_time' is not null, 'accept_terms records the time');
+select pg_temp.check((select terms_accepted_at from profiles where full_name = 'Bela Shah') is null, 'other riders are unaffected');
+
+set role authenticated;
+select pg_sleep(0.01);
+select accept_terms();
+reset role;
+select pg_temp.check((select terms_accepted_at from profiles where full_name = 'Asha Rao') = :'first_time'::timestamptz,
+  'accepting again keeps the first time');
+
+-- Riders can't set the time themselves.
+set role authenticated;
+do $$ begin
+  update profiles set terms_accepted_at = '2000-01-01' where id = auth.uid();
+  raise exception 'FAILED: riders cannot write terms_accepted_at';
+exception when insufficient_privilege then raise notice 'ok: riders cannot write terms_accepted_at';
+end $$;
+reset role;

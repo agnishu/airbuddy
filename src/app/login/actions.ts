@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { normalizeIndianMobile, parseTestNumbers, phoneLoginEmail } from "@/lib/phone";
+import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { passesBotCheck } from "@/lib/turnstile";
 import { checkCode, sendCode, VerifyNowError } from "@/lib/verifynow";
@@ -138,8 +139,7 @@ export async function verifyLoginCode(formData: FormData): Promise<{ error: stri
     return { error: "Couldn't log you in. Try again." };
   }
 
-  const { data: profile } = await supabase.from("profiles").select("gender, full_name, photo_url").single();
+  const { data: profile } = await supabase.from("profiles").select(PROFILE_FIELDS).single();
   const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/trips";
-  const complete = profile?.gender && profile.full_name && profile.photo_url;
-  redirect(complete ? safeNext : `/profile?next=${encodeURIComponent(safeNext)}`);
+  redirect(isProfileComplete(profile) ? safeNext : `/profile?next=${encodeURIComponent(safeNext)}`);
 }
