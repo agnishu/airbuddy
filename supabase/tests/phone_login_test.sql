@@ -15,10 +15,10 @@ insert into auth.users (id, raw_user_meta_data) values
 select pg_temp.check((select photo_url is null from profiles where id = '00000000-0000-0000-0000-00000000000a'), 'phone sign-up starts without a photo');
 
 insert into trips (id, user_id, direction, flight_number, flight_date, airport_iata, flight_time, ride_time, address, area, location) values
-  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a', 'to_airport', '6E1', '2026-11-01', 'BLR',
-   '2026-11-01 08:30+05:30', '2026-11-01 06:00+05:30', 'a', 'Indiranagar', 'SRID=4326;POINT(77.6400 12.9780)'),
-  ('10000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', 'to_airport', '6E2', '2026-11-01', 'BLR',
-   '2026-11-01 08:40+05:30', '2026-11-01 06:10+05:30', 'b', 'Indiranagar', 'SRID=4326;POINT(77.6410 12.9790)');
+  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a', 'to_airport', '6E1', '2036-11-01', 'BLR',
+   '2036-11-01 08:30+05:30', '2036-11-01 06:00+05:30', 'a', 'Indiranagar', 'SRID=4326;POINT(77.6400 12.9780)'),
+  ('10000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', 'to_airport', '6E2', '2036-11-01', 'BLR',
+   '2036-11-01 08:40+05:30', '2036-11-01 06:10+05:30', 'b', 'Indiranagar', 'SRID=4326;POINT(77.6410 12.9790)');
 
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
@@ -88,3 +88,11 @@ select pg_temp.check(not exists (select 1 from phone_verifications), 'verificati
 reset role;
 
 \echo ALL TESTS PASSED
+
+-- The nightly cleanup removes login records older than 7 days.
+insert into phone_verifications (phone, verification_id, created_at) values
+  ('9000000001', 'old', now() - interval '8 days'),
+  ('9000000002', 'new', now());
+select purge_old_trips();
+select pg_temp.check(not exists (select 1 from phone_verifications where verification_id = 'old'), 'old login records are purged');
+select pg_temp.check(exists (select 1 from phone_verifications where verification_id = 'new'), 'recent login records are kept');

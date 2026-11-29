@@ -28,12 +28,17 @@ hosted on Vercel.
 
 1. **Supabase**: create a project in the **Mumbai (ap-south-1)** region. In the SQL editor, run the files in
    `supabase/migrations/` in order.
-2. **Phone login (VerifyNow)**: sign up at Message Central, choose VerifyNow, and copy your Customer ID and
-   password into `VERIFYNOW_CUSTOMER_ID` and `VERIFYNOW_PASSWORD`. VerifyNow sends from its own registered sender,
-   so you don't need your own DLT registration. Each code costs about ₹0.30.
-   **Bot check**: in Cloudflare, add a Turnstile widget for your domain and copy the site key and secret key.
+2. **Phone login (VerifyNow)**: sign up at [Message Central](https://console.messagecentral.com/onboarding/signup), choose
+   VerifyNow, and copy your Customer ID and password into `VERIFYNOW_CUSTOMER_ID` and `VERIFYNOW_PASSWORD`. Each code
+   costs about ₹0.30; top up the wallet before launch.
+   **Bot check**: in Cloudflare, add a Turnstile widget for your domain and copy the site key and secret key into
+   `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
    In Supabase, under Authentication → Providers → Email, keep email enabled (phone logins use a stand-in address
-   on `PHONE_LOGIN_EMAIL_DOMAIN` that never receives mail) and turn off "Confirm email".
+   on `PHONE_LOGIN_EMAIL_DOMAIN` that never receives mail) and turn off "Confirm email". Under Authentication → Rate
+   Limits, raise "token verifications" (every phone login is checked from the server's address, so the per-IP default
+   is shared by all riders).
+   Limits: 3 codes per number per 15 minutes, 10 per IP per hour, `OTP_DAILY_LIMIT` (default 500) across everyone per
+   day. VerifyNow and login errors appear in the Vercel logs, prefixed `[verifynow]` and `[login]`.
 3. **Google sign-in** (optional second option): in Google Cloud, create an OAuth client (Web application) with the redirect URI Supabase shows
    under Authentication → Providers → Google, then paste the client ID and secret there. Under Authentication → URL
    Configuration, add your site URL and `https://<your-domain>/auth/callback`.
