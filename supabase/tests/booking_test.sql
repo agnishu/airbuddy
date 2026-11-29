@@ -19,17 +19,17 @@ end;
 $$;
 
 insert into auth.users (id, raw_user_meta_data) values
-  ('00000000-0000-0000-0000-00000000000a', '{"full_name": "Asha Rao"}'),
-  ('00000000-0000-0000-0000-00000000000b', '{"full_name": "Bela Shah"}'),
+  ('00000000-0000-0000-0000-00000000000a', '{"full_name": "Asha Rao", "avatar_url": "https://lh3.googleusercontent.com/a/asha"}'),
+  ('00000000-0000-0000-0000-00000000000b', '{"full_name": "Bela Shah", "avatar_url": "https://lh3.googleusercontent.com/a/bela"}'),
   ('00000000-0000-0000-0000-00000000000d', '{"full_name": "Dev Kumar"}');
 
 insert into trips (id, user_id, direction, flight_number, flight_date, airport_iata, airport_name, airport_lat, airport_lng,
                    flight_time, ride_time, address, area, location) values
-  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a', 'from_airport', '6E123', '2026-11-01', 'BLR',
-   'Kempegowda', 13.1986, 77.7066, '2026-11-01 21:00+05:30', '2026-11-01 21:45+05:30', '12th Main, Indiranagar', 'Indiranagar',
+  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a', 'from_airport', '6E123', '2036-11-01', 'BLR',
+   'Kempegowda', 13.1986, 77.7066, '2036-11-01 21:00+05:30', '2036-11-01 21:45+05:30', '12th Main, Indiranagar', 'Indiranagar',
    'SRID=4326;POINT(77.6400 12.9780)'),
-  ('10000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', 'from_airport', 'AI501', '2026-11-01', 'BLR',
-   'Kempegowda', 13.1986, 77.7066, '2026-11-01 21:10+05:30', '2026-11-01 21:55+05:30', '80 Feet Rd, Domlur', 'Domlur',
+  ('10000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', 'from_airport', 'AI501', '2036-11-01', 'BLR',
+   'Kempegowda', 13.1986, 77.7066, '2036-11-01 21:10+05:30', '2036-11-01 21:55+05:30', '80 Feet Rd, Domlur', 'Domlur',
    'SRID=4326;POINT(77.6400 12.9900)');
 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
@@ -39,7 +39,7 @@ select pg_temp.expect_error(format('select claim_booking(%L)', :'req'), 'cannot 
 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select respond_to_request(:'req', true);
-select propose_plan(:'req', '{"pickup": "Arrivals pillar 5", "time": "2026-11-01T16:15:00Z", "booker": "proposer", "split": "50/50", "drops": "Bela: Domlur flyover"}') as plan \gset
+select propose_plan(:'req', '{"pickup": "Arrivals pillar 5", "time": "2036-11-01T16:15:00Z", "booker": "proposer", "split": "50/50", "drops": "Bela: Domlur flyover"}') as plan \gset
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select accept_plan(:'plan');
 
