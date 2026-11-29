@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   const number = request.nextUrl.searchParams.get("number") ?? "";
   const date = request.nextUrl.searchParams.get("date") ?? "";
   try {
-    return NextResponse.json({ flights: await lookupFlight(number, date) });
+    return NextResponse.json({ flights: await lookupFlight(number, date, user.id) });
   } catch (e) {
     const message = e instanceof FlightLookupError ? e.message : "Flight lookup failed.";
     return NextResponse.json({ error: message }, { status: 400 });

@@ -47,7 +47,7 @@ export async function createTrip(input: NewTrip): Promise<{ error: string }> {
   if (input.legIndex !== null) {
     let flights;
     try {
-      flights = await lookupFlight(input.flightNumber, input.flightDate);
+      flights = await lookupFlight(input.flightNumber, input.flightDate, user.id);
     } catch (e) {
       return { error: e instanceof FlightLookupError ? e.message : "Flight lookup failed." };
     }

@@ -158,3 +158,11 @@ select pg_temp.check(exists (select 1 from trips where id = '20000000-0000-0000-
 select pg_temp.check(exists (select 1 from trips where id = '10000000-0000-0000-0000-00000000000a'), 'upcoming trips untouched');
 
 \echo ALL TESTS PASSED
+
+-- Flight lookup records are server-only and purged after 40 days.
+set role authenticated;
+select pg_temp.check(not exists (select 1 from flight_lookups), 'riders cannot read flight lookups');
+reset role;
+insert into flight_lookups (flight_number, flight_date, created_at) values ('6E1', '2036-01-01', now() - interval '41 days'), ('6E2', '2036-01-01', now());
+select purge_old_trips();
+select pg_temp.check((select count(*) from flight_lookups) = 1, 'old flight lookup records are purged');
