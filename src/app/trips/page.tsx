@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
+import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { requireUser } from "@/lib/supabase/server";
 import type { Trip } from "@/lib/types";
 
@@ -14,8 +15,8 @@ const statusLabel = { open: "Looking for a match", matched: "Ride confirmed", ca
 
 export default async function TripsPage() {
   const { supabase, user } = await requireUser();
-  const { data: profile } = await supabase.from("profiles").select("gender, photo_url").eq("id", user.id).single();
-  if (!profile?.gender || !profile?.photo_url) redirect("/profile?next=/trips");
+  const { data: profile } = await supabase.from("profiles").select(PROFILE_FIELDS).eq("id", user.id).single();
+  if (!isProfileComplete(profile)) redirect("/profile?next=/trips");
 
   const { data } = await supabase
     .from("trips")

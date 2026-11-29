@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export function Header({ title, back }: { title: string; back?: string }) {
+export function Header({ title, back, profileLink = true }: { title: string; back?: string; profileLink?: boolean }) {
   return (
     <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
       {back && (
@@ -11,7 +11,7 @@ export function Header({ title, back }: { title: string; back?: string }) {
         </Link>
       )}
       <h1 className="flex-1 truncate text-lg font-semibold">{title}</h1>
-      {!back && (
+      {!back && profileLink && (
         <Link href="/profile" className="text-sm font-medium text-sky-700">
           Profile
         </Link>

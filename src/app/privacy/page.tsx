@@ -22,8 +22,9 @@ export default function PrivacyPage() {
       </p>
       <h2>How long we keep it</h2>
       <p>
-        Trips and chats are deleted 7 days after you travel, except messages attached to a safety report. Deleting your account
-        removes your data within 30 days.
+        Trips and chats are deleted 7 days after you travel, except messages attached to a safety report. You can delete your
+        account at any time under Profile, Delete my account. That removes your data straight away, and any copies in our backups
+        are gone within 30 days.
       </p>
       <h2>Who we share it with</h2>
       <p>

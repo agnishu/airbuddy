@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function Home() {
+export default async function Home({ searchParams }: PageProps<"/">) {
+  const { deleted } = await searchParams;
   if (!isSupabaseConfigured) return <SetupNeeded />;
 
   const supabase = await createClient();
@@ -15,6 +16,9 @@ export default async function Home() {
   return (
     <main className="flex flex-1 flex-col justify-between px-6 py-10">
       <div>
+        {deleted && (
+          <p className="mb-6 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Your account and all its data have been deleted.</p>
+        )}
         <p className="text-sm font-semibold tracking-wide text-sky-700 uppercase">Airbuddy</p>
         <h1 className="mt-3 text-4xl font-bold leading-tight">Split your airport cab with someone going your way.</h1>
         <p className="mt-4 text-lg text-slate-600">

@@ -2,6 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { avatarPath } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
 
 const SIZE = 512;
@@ -39,6 +40,9 @@ export function PhotoUpload({ userId, initialUrl }: { userId: string; initialUrl
       const publicUrl = supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
       const { error: saveError } = await supabase.from("profiles").update({ photo_url: publicUrl }).eq("id", userId);
       if (saveError) throw saveError;
+      // The old photo is no longer used anywhere, so it is deleted.
+      const oldPath = avatarPath(url, userId);
+      if (oldPath) await supabase.storage.from("avatars").remove([oldPath]);
       setUrl(publicUrl);
     } catch {
       setError("Couldn't upload that photo. Try a JPEG or PNG under 10 MB.");
@@ -62,6 +66,16 @@ export function PhotoUpload({ userId, initialUrl }: { userId: string; initialUrl
           <p>Other riders see your first name and photo. Your phone number, email and address stay private.</p>
           <p className="mt-1 font-medium text-sky-700">{busy ? "Uploading..." : url ? "Tap the photo to change it" : "A clear face photo is required"}</p>
         </div>
+      </div>
+      <div className="flex gap-2">
+        <label className={`btn-secondary flex-1 cursor-pointer text-center text-sm ${busy ? "opacity-50" : ""}`}>
+          Take a selfie
+          <input type="file" accept="image/*" capture="user" className="sr-only" onChange={onChange} disabled={busy} />
+        </label>
+        <label className={`btn-secondary flex-1 cursor-pointer text-center text-sm ${busy ? "opacity-50" : ""}`}>
+          Choose a photo
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={onChange} disabled={busy} />
+        </label>
       </div>
       {error && <p className="rounded-xl bg-red-50 p-2 text-sm text-red-700">{error}</p>}
     </div>
