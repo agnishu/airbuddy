@@ -15,15 +15,17 @@ const statusLabel = { open: "Looking for a match", matched: "Ride confirmed", ca
 
 export default async function TripsPage() {
   const { supabase, user } = await requireUser();
-  const { data: profile } = await supabase.from("profiles").select(PROFILE_FIELDS).eq("id", user.id).single();
+  // Both queries go out together rather than one after the other.
+  const [{ data: profile }, { data }] = await Promise.all([
+    supabase.from("profiles").select(PROFILE_FIELDS).eq("id", user.id).single(),
+    supabase
+      .from("trips")
+      .select("id, direction, flight_number, airport_iata, airport_name, terminal, flight_time, ride_time, area, status")
+      .neq("status", "cancelled")
+      .gte("ride_time", listCutoff())
+      .order("ride_time"),
+  ]);
   if (!isProfileComplete(profile)) redirect("/profile?next=/trips");
-
-  const { data } = await supabase
-    .from("trips")
-    .select("id, direction, flight_number, airport_iata, airport_name, terminal, flight_time, ride_time, area, status")
-    .neq("status", "cancelled")
-    .gte("ride_time", listCutoff())
-    .order("ride_time");
   const trips = (data ?? []) as Trip[];
 
   return (

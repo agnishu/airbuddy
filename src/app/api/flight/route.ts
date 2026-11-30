@@ -1,12 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { FlightLookupError, lookupFlight } from "@/lib/flights";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser(supabase);
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
   const number = request.nextUrl.searchParams.get("number") ?? "";

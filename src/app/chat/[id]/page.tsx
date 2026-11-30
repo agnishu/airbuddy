@@ -38,14 +38,12 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
   const { report } = await searchParams;
   const { supabase, user } = await requireUser();
 
-  const { data: details } = await supabase.rpc("chat_details", { p_request_id: id }).single<Details>();
+  // Messages are only readable by the two riders (row-level security), so they can load alongside the details.
+  const [{ data: details }, { data: messages }] = await Promise.all([
+    supabase.rpc("chat_details", { p_request_id: id }).single<Details>(),
+    supabase.from("messages").select("id, sender_id, kind, body, plan, plan_status, created_at").eq("request_id", id).order("created_at"),
+  ]);
   if (!details) notFound();
-
-  const { data: messages } = await supabase
-    .from("messages")
-    .select("id, sender_id, kind, body, plan, plan_status, created_at")
-    .eq("request_id", id)
-    .order("created_at");
 
   const open = details.status === "accepted" || details.status === "confirmed";
   const { data: booking } =
