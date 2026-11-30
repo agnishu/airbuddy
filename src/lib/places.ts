@@ -1,4 +1,5 @@
 import "server-only";
+import { googleErrorReason } from "@/lib/googleErrors";
 import { areaCandidates, osmAreaCandidates, osmShortAddress } from "@/lib/placeAreas";
 
 const API = "https://places.googleapis.com/v1";
@@ -24,8 +25,10 @@ export async function autocomplete(input: string, sessionToken: string): Promise
     cache: "no-store",
   });
   if (!res.ok) {
-    console.error(`[places] autocomplete returned HTTP ${res.status}`);
-    throw new PlacesError("Address search failed. Try again.");
+    const { reason, hint, message } = googleErrorReason(await res.json().catch(() => null));
+    console.error(`[places] autocomplete returned HTTP ${res.status} ${reason}: ${hint}. Google says: ${message}`);
+    // Riders see the short code too, so a screenshot is enough to diagnose setup problems.
+    throw new PlacesError(`Address search isn't working right now (${reason}). Use your current location instead.`);
   }
   const data = await res.json();
   type Prediction = {
@@ -55,7 +58,8 @@ export async function placeDetails(placeId: string, sessionToken?: string): Prom
     cache: "no-store",
   });
   if (!res.ok) {
-    console.error(`[places] place details returned HTTP ${res.status}`);
+    const { reason, hint, message } = googleErrorReason(await res.json().catch(() => null));
+    console.error(`[places] place details returned HTTP ${res.status} ${reason}: ${hint}. Google says: ${message}`);
     throw new PlacesError("Couldn't load that address. Pick it again.");
   }
   const data = await res.json();
