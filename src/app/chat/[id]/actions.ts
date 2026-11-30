@@ -1,6 +1,8 @@
 "use server";
 
+import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { deliverPending } from "@/lib/push";
 import { requireUser } from "@/lib/supabase/server";
 
 async function partnerOf(requestId: string) {
@@ -13,6 +15,7 @@ async function partnerOf(requestId: string) {
 export async function cancelRide(requestId: string) {
   const { supabase, myTripId } = await partnerOf(requestId);
   await supabase.rpc("cancel_match", { p_request_id: requestId });
+  after(deliverPending);
   redirect(`/trips/${myTripId}`);
 }
 
@@ -20,6 +23,7 @@ export async function blockRider(requestId: string) {
   const { supabase, user, partnerId, myTripId } = await partnerOf(requestId);
   await supabase.from("blocks").upsert({ blocker_id: user.id, blocked_id: partnerId });
   await supabase.rpc("cancel_match", { p_request_id: requestId });
+  after(deliverPending);
   redirect(`/trips/${myTripId}`);
 }
 
@@ -30,5 +34,6 @@ export async function reportRider(requestId: string, formData: FormData) {
   await supabase.from("reports").insert({ reporter_id: user.id, reported_id: partnerId, trip_id: myTripId, reason });
   await supabase.from("blocks").upsert({ blocker_id: user.id, blocked_id: partnerId });
   await supabase.rpc("cancel_match", { p_request_id: requestId });
+  after(deliverPending);
   redirect(`/trips/${myTripId}?error=${encodeURIComponent("Thanks for reporting. We'll review it, and you won't be matched with this rider again.")}`);
 }

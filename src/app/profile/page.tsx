@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Header } from "@/components/Header";
+import { NotificationsSetting, SignOutButton } from "@/components/Notifications";
 import { isProfileComplete, maskPhone, PROFILE_FIELDS } from "@/lib/profile";
 import { requireUser } from "@/lib/supabase/server";
 import { deleteAccount, saveProfile, signOut } from "./actions";
@@ -93,9 +94,8 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
 
         <div className="space-y-3 border-t border-slate-200 pt-6">
           <p className="text-sm text-slate-500">Logged in with {loginMethod(user)}.</p>
-          <form action={signOut}>
-            <button className="btn-secondary w-full">Sign out</button>
-          </form>
+          <NotificationsSetting />
+          <SignOutButton signOut={signOut} />
         </div>
 
         <details id="delete" className="rounded-xl border border-slate-200 p-4" open={error === "confirm" || error === "paused" || error === "delete"}>

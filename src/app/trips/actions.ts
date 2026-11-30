@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { deliverPending } from "@/lib/push";
 import { redirect } from "next/navigation";
 import { FlightLookupError, lookupFlight } from "@/lib/flights";
 import { findAirport, placeDetails, PlacesError, reverseGeocode } from "@/lib/places";
@@ -89,7 +91,15 @@ export async function createTrip(input: NewTrip): Promise<{ error: string }> {
   } else {
     rideTime = kerbsideTime(flightTime, isInternational);
   }
-  if (rideTime.getTime() < Date.now() - HOUR) return { error: "That trip is in the past." };
+  // No trips in the past. A few minutes' grace covers slow submits; arrivals that already
+  // landed can still look for a buddy while they wait for bags.
+  if (toAirport && rideTime.getTime() < Date.now() - 5 * 60_000) return { error: "Your leave-by time has already passed." };
+  if (toAirport && flightTime.getTime() < Date.now()) return { error: "That flight has already left." };
+  if (!toAirport && rideTime.getTime() < Date.now() - 30 * 60_000) return { error: "That flight landed too long ago to find a buddy." };
+  // Dates are local to the airport; 14 hours back covers every time zone.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.flightDate) || input.flightDate < new Date(Date.now() - 14 * HOUR).toISOString().slice(0, 10)) {
+    return { error: "Pick today or a later date." };
+  }
 
   if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng) || !input.address.trim()) {
     return { error: "Choose your address from the list, or use your current location." };
@@ -126,6 +136,8 @@ export async function createTrip(input: NewTrip): Promise<{ error: string }> {
     .single();
 
   if (error || !data) return { error: "Couldn't save your trip. Please try again." };
+  // Riders already waiting for a match hear about this trip.
+  after(deliverPending);
   redirect(`/trips/${data.id}`);
 }
 
@@ -139,6 +151,7 @@ export async function requestMatch(fromTripId: string, toTripId: string) {
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("request_match", { p_from_trip_id: fromTripId, p_to_trip_id: toTripId });
   if (error) redirect(`/trips/${fromTripId}?error=${encodeURIComponent(error.message)}`);
+  after(deliverPending);
   revalidatePath(`/trips/${fromTripId}`);
 }
 
@@ -146,6 +159,7 @@ export async function respondToRequest(tripId: string, requestId: string, accept
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("respond_to_request", { p_request_id: requestId, p_accept: accept });
   if (error) redirect(`/trips/${tripId}?error=${encodeURIComponent(error.message)}`);
+  after(deliverPending);
   if (accept) redirect(`/chat/${requestId}`);
   revalidatePath(`/trips/${tripId}`);
 }

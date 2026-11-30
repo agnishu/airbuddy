@@ -51,7 +51,11 @@ hosted on Vercel.
    `RAPIDAPI_KEY`. Each lookup of a new flight and date costs 2 units; repeat lookups within 6 hours come from the cache.
    The free Basic plan (400 units, about 200 lookups a month, non-commercial) is enough to test; Pro (5,000 units,
    about 2,500 lookups) suits launch. Set `FLIGHT_LOOKUPS_PER_MONTH` to match your plan (default 180).
-6. **Vercel**: import the GitHub repository, add the variables from `.env.example`, and deploy.
+6. **Notifications (web push)**: run `npx web-push generate-vapid-keys` and put the public key in
+   `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and the private key in `VAPID_PRIVATE_KEY` (redeploy after adding, since the public key is
+   built in). Riders get alerts for new matches, requests, replies, chat messages, plans and cancellations. On iPhone, alerts
+   only work after the rider adds the app to the Home Screen; the app shows them how. Send errors appear in the Vercel logs as `[push]`.
+7. **Vercel**: import the GitHub repository, add the variables from `.env.example`, and deploy.
 
 Without the flight or maps keys the app still works: riders enter flight details by hand and use their current location.
 

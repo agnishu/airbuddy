@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
+import { NotificationsPrompt } from "@/components/Notifications";
 import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { requireUser } from "@/lib/supabase/server";
 import type { Trip } from "@/lib/types";
@@ -32,6 +33,7 @@ export default async function TripsPage() {
     <>
       <Header title="Your trips" />
       <main className="flex-1 space-y-4 px-4 py-6">
+        <NotificationsPrompt />
         {trips.length === 0 && (
           <div className="card text-center">
             <p className="font-semibold">No upcoming trips</p>

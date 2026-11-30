@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { olaLink, uberLink, type BookingTrip } from "@/lib/rideLinks";
+import { flushNotifications } from "@/lib/notifyClient";
 import { createClient } from "@/lib/supabase/client";
 
 export type BookingState = {
@@ -54,6 +55,7 @@ export function Booking({
       setError(error.message);
       return false;
     }
+    flushNotifications();
     router.refresh();
     return true;
   }
