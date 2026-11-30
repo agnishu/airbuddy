@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Header } from "@/components/Header";
+import { InstallPrompt } from "@/components/InstallPrompt";
 import { LocalTime } from "@/components/LocalTime";
 import { NotificationsPrompt } from "@/components/Notifications";
 import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
@@ -33,6 +34,7 @@ export default async function TripsPage() {
     <>
       <Header title="Your trips" />
       <main className="flex-1 space-y-4 px-4 py-6">
+        <InstallPrompt />
         <NotificationsPrompt />
         {trips.length === 0 && (
           <div className="card text-center">

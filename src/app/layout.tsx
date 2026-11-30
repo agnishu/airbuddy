@@ -22,6 +22,15 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
+      <head>
+        {/* Keep Android's install offer so the Home Screen prompt can show it with one tap. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__installEvent=e;dispatchEvent(new Event('installready'))})",
+          }}
+        />
+      </head>
       <body className="min-h-full bg-slate-50 text-slate-900">
         <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">{children}</div>
       </body>

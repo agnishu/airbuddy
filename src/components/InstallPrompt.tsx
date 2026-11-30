@@ -1,0 +1,134 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+
+type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
+type Platform = "ios" | "android" | null;
+
+declare global {
+  interface Window {
+    __installEvent?: InstallEvent | null;
+  }
+}
+
+const KEY = "airbuddy-install-dismissed-at";
+/** After "Later", ask again after this long. */
+const ASK_AGAIN_MS = 3 * 24 * 3_600_000;
+
+function platform(): Platform {
+  const ua = navigator.userAgent;
+  if (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "ios";
+  if (/Android/i.test(ua)) return "android";
+  return null;
+}
+
+function isInstalled() {
+  return window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+}
+
+function recentlyDismissed() {
+  try {
+    return Date.now() - Number(localStorage.getItem(KEY) ?? 0) < ASK_AGAIN_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Which device to show steps for, or null when the prompt shouldn't show. Read only in the browser. */
+function readTarget(): Platform {
+  const p = platform();
+  return p && !isInstalled() && !recentlyDismissed() ? p : null;
+}
+
+const noSubscribe = () => () => {};
+function subscribeInstall(onChange: () => void) {
+  window.addEventListener("installready", onChange);
+  return () => window.removeEventListener("installready", onChange);
+}
+
+/**
+ * Asks phone users to add Airbuddy to their Home Screen. On iPhone this is the only way to get ride alerts.
+ * Hidden when already opened from the Home Screen, and for 3 days after "Later".
+ */
+export function InstallPrompt() {
+  const target = useSyncExternalStore(noSubscribe, readTarget, () => null);
+  const installEvent = useSyncExternalStore(subscribeInstall, () => window.__installEvent ?? null, () => null);
+  const [closed, setClosed] = useState(false);
+  if (!target || closed) return null;
+
+  function later() {
+    try {
+      localStorage.setItem(KEY, String(Date.now()));
+    } catch {}
+    setClosed(true);
+  }
+
+  async function install() {
+    if (!installEvent) return;
+    await installEvent.prompt();
+    const { outcome } = await installEvent.userChoice;
+    window.__installEvent = null;
+    if (outcome === "accepted") setClosed(true);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="install-title">
+      <div className="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-3xl">
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon-192.png" alt="" className="h-12 w-12 rounded-xl" />
+          <h2 id="install-title" className="text-lg font-semibold">
+            Add Airbuddy to your Home Screen
+          </h2>
+        </div>
+        <p className="text-sm text-slate-700">
+          This is important: it&apos;s how you get an alert the moment someone wants to share your ride or messages you.
+          {target === "ios" ? " On iPhone, alerts only work once Airbuddy is on your Home Screen." : ""} It also opens faster,
+          like an app.
+        </p>
+
+        {target === "ios" ? (
+          <ol className="list-decimal space-y-2 pl-5 text-sm">
+            <li>
+              Tap the <span className="font-semibold">Share</span> button <ShareIcon /> at the bottom (or top) of Safari.
+            </li>
+            <li>
+              Scroll down and tap <span className="font-semibold">Add to Home Screen</span>, then{" "}
+              <span className="font-semibold">Add</span>.
+            </li>
+            <li>Open Airbuddy from your Home Screen, sign in once more, and turn on notifications.</li>
+          </ol>
+        ) : installEvent ? null : (
+          <ol className="list-decimal space-y-2 pl-5 text-sm">
+            <li>
+              Tap the <span className="font-semibold">⋮</span> menu at the top right of Chrome.
+            </li>
+            <li>
+              Tap <span className="font-semibold">Add to Home screen</span> or <span className="font-semibold">Install app</span>.
+            </li>
+            <li>Open Airbuddy from your Home Screen and turn on notifications.</li>
+          </ol>
+        )}
+
+        <div className="space-y-2">
+          {target === "android" && installEvent && (
+            <button className="btn-primary w-full" onClick={() => install().catch(() => {})}>
+              Add to Home Screen
+            </button>
+          )}
+          <button className={target === "android" && installEvent ? "w-full py-2 text-sm text-slate-500" : "btn-secondary w-full"} onClick={later}>
+            {target === "android" && installEvent ? "Later" : "Got it, I'll do it later"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="inline h-4 w-4 align-[-2px] text-sky-700" fill="none" stroke="currentColor" strokeWidth="2" aria-label="Share">
+      <path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
