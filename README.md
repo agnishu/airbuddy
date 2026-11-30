@@ -15,7 +15,7 @@ hosted on Vercel.
 | Request → chat → ride plan → confirmed | `request_match`, `respond_to_request`, `propose_plan`, `accept_plan`, `cancel_match` in the same file |
 | Privacy: other riders never see an address | Row-level security on `trips`; matches expose only a distance band and area |
 | Flight lookups (AeroDataBox), cached per flight per day | `src/lib/flights.ts` |
-| Address search (Google Places API, new) | `src/lib/places.ts` |
+| Address search (Google Places API, new) and current location to address (Geocoding API) | `src/lib/places.ts` |
 | Ride time for arrivals: live ETA + 45 min (domestic) / 75 min (international) | `src/lib/rideTime.ts` |
 | Booking: one rider claims it, opens Uber (or Ola) with the trip filled in, then shares the trip link and driver | `src/app/chat/[id]/Booking.tsx`, `src/lib/rideLinks.ts`, `supabase/migrations/20261025000300_booking.sql` |
 | UPI donation prompt after a confirmed ride | `src/app/chat/[id]/Donation.tsx` |
@@ -42,8 +42,9 @@ hosted on Vercel.
 3. **Google sign-in** (optional second option): in Google Cloud, create an OAuth client (Web application) with the redirect URI Supabase shows
    under Authentication → Providers → Google, then paste the client ID and secret there. Under Authentication → URL
    Configuration, add your site URL and `https://<your-domain>/auth/callback`.
-4. **Google Maps**: in the same Google Cloud project, enable **Places API (New)** and create an API key restricted to
-   that API. Set a budget alert.
+4. **Google Maps**: in the same Google Cloud project, enable **Places API (New)** (address search) and **Geocoding API**
+   (turns "Use my current location" into an address and area), and create an API key restricted to those two APIs.
+   Set a budget alert, and cap requests per day under each API's Quotas page.
 5. **AeroDataBox**: subscribe on [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing) and copy the key into
    `RAPIDAPI_KEY`. Each lookup of a new flight and date costs 2 units; repeat lookups within 6 hours come from the cache.
    The free Basic plan (400 units, about 200 lookups a month, non-commercial) is enough to test; Pro (5,000 units,

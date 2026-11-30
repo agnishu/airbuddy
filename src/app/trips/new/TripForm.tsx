@@ -92,7 +92,10 @@ export function TripForm({ defaultSameGender, today }: { defaultSameGender: bool
             }
           : undefined,
         leaveBy: toAirport ? new Date(leaveBy).toISOString() : undefined,
-        ...address,
+        address: address.address,
+        area: address.area,
+        lat: address.lat,
+        lng: address.lng,
         seats,
         bags,
         sameGenderOnly: sameGender,

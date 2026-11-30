@@ -2,9 +2,31 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Suggestion } from "@/lib/places";
-import { getPlace } from "../actions";
+import { getAddressAt, getPlace } from "../actions";
 
-export type ChosenAddress = { address: string; area: string; lat: number; lng: number };
+export type ChosenAddress = {
+  address: string;
+  area: string;
+  lat: number;
+  lng: number;
+  /** Area names Google suggests for this address, best first. */
+  areas?: string[];
+  /** For current location: how far off the position may be, in metres. */
+  accuracy?: number;
+};
+
+// Beyond this the 2 km matching gets unreliable, so riders are asked to check.
+const POOR_ACCURACY_M = 300;
+
+function locate(highAccuracy: boolean) {
+  return new Promise<GeolocationPosition>((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: highAccuracy,
+      timeout: highAccuracy ? 10_000 : 15_000,
+      maximumAge: 60_000,
+    }),
+  );
+}
 
 export function AddressInput({
   label,
@@ -41,6 +63,7 @@ export function AddressInput({
 
   async function choose(s: Suggestion) {
     setSuggestions([]);
+    setMessage(null);
     const result = await getPlace(s.placeId, session.current);
     session.current = "";
     if (result.error || !result.place) return setMessage(result.error ?? "Couldn't load that address.");
@@ -48,20 +71,34 @@ export function AddressInput({
     onChange(result.place);
   }
 
-  function useLocation() {
+  async function locateMe() {
+    if (!("geolocation" in navigator)) return setMessage("This browser can't share your location. Type your address instead.");
     setLocating(true);
     setMessage(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        onChange({ address: "Current location", area: "", lat: pos.coords.latitude, lng: pos.coords.longitude });
-      },
-      () => {
-        setLocating(false);
-        setMessage("Couldn't get your location. Allow location access or type your address.");
-      },
-      { enableHighAccuracy: true, timeout: 10_000 },
-    );
+    let pos: GeolocationPosition;
+    try {
+      // GPS first; indoors it can time out, so fall back to the faster network-based position.
+      pos = await locate(true).catch((e: GeolocationPositionError) => (e.code === e.PERMISSION_DENIED ? Promise.reject(e) : locate(false)));
+    } catch (e) {
+      setLocating(false);
+      const denied = (e as GeolocationPositionError)?.code === 1;
+      return setMessage(
+        denied
+          ? "Location is blocked for Airbuddy. Allow it in your browser's site settings (on iPhone: Settings, Privacy, Location Services), or type your address."
+          : "Couldn't find your location. Try again outside or near a window, or type your address.",
+      );
+    }
+    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+    const found = await getAddressAt(lat, lng).catch(() => null);
+    setLocating(false);
+    onChange({
+      address: found?.address ? `Near ${found.address}` : "Current location",
+      area: found?.area ?? "",
+      areas: found?.areas ?? [],
+      lat,
+      lng,
+      accuracy: Math.round(accuracy),
+    });
   }
 
   return (
@@ -84,10 +121,32 @@ export function AddressInput({
               Change
             </button>
           </div>
+          {value.accuracy !== undefined && value.accuracy > POOR_ACCURACY_M && (
+            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+              Your location is only accurate to about {value.accuracy >= 1000 ? `${(value.accuracy / 1000).toFixed(1)} km` : `${value.accuracy} m`}, so
+              matches may be off. For better matches, tap Change and type your address.
+            </p>
+          )}
           <div>
             <label className="label" htmlFor="area">
               Area shown to other riders
             </label>
+            {value.areas && value.areas.length > 1 && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {value.areas.map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    onClick={() => onChange({ ...value, area: a })}
+                    className={`rounded-full border px-3 py-1 text-sm ${
+                      value.area === a ? "border-sky-700 bg-sky-50 font-medium text-sky-800" : "border-slate-300 text-slate-700"
+                    }`}
+                  >
+                    {a}
+                  </button>
+                ))}
+              </div>
+            )}
             <input
               id="area"
               className="field"
@@ -121,8 +180,8 @@ export function AddressInput({
               ))}
             </ul>
           )}
-          <button type="button" onClick={useLocation} disabled={locating} className="text-sm font-medium text-sky-700">
-            {locating ? "Finding you…" : "Use my current location"}
+          <button type="button" onClick={locateMe} disabled={locating} className="text-sm font-medium text-sky-700">
+            {locating ? "Finding you…" : "📍 Use my current location"}
           </button>
         </div>
       )}
