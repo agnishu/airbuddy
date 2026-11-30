@@ -44,7 +44,10 @@ hosted on Vercel.
    Configuration, add your site URL and `https://<your-domain>/auth/callback`.
 4. **Google Maps**: in the same Google Cloud project, enable **Places API (New)** and create an API key restricted to
    that API. Set a budget alert.
-5. **AeroDataBox**: subscribe on RapidAPI (the free Basic plan is enough to start) and copy the key.
+5. **AeroDataBox**: subscribe on [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing) and copy the key into
+   `RAPIDAPI_KEY`. Each lookup of a new flight and date costs 2 units; repeat lookups within 6 hours come from the cache.
+   The free Basic plan (400 units, about 200 lookups a month, non-commercial) is enough to test; Pro (5,000 units,
+   about 2,500 lookups) suits launch. Set `FLIGHT_LOOKUPS_PER_MONTH` to match your plan (default 180).
 6. **Vercel**: import the GitHub repository, add the variables from `.env.example`, and deploy.
 
 Without the flight or maps keys the app still works: riders enter flight details by hand and use their current location.

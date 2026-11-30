@@ -7,6 +7,10 @@ import { parseFlights, type Flight } from "@/lib/flightParse";
 export type { Flight };
 
 const CACHE_HOURS = 6;
+// Each lookup costs 2 AeroDataBox units (the free Basic plan has 400 a month).
+// Cached flights don't count. Override with the env vars below.
+const DEFAULT_PER_USER_PER_DAY = 15;
+const DEFAULT_PER_MONTH = 180;
 
 async function fetchFromApi(number: string, date: string) {
   const key = process.env.RAPIDAPI_KEY;
@@ -19,14 +23,50 @@ async function fetchFromApi(number: string, date: string) {
     },
   );
   if (res.status === 204 || res.status === 404) return [];
-  if (!res.ok) throw new FlightLookupError("Couldn't reach the flight service. Try again or enter the details by hand.");
+  if (!res.ok) {
+    // 401/403: wrong key or not subscribed. 429: plan quota or rate limit used up.
+    console.error(`[flights] AeroDataBox returned HTTP ${res.status} for ${number} on ${date}`);
+    if (res.status === 429) throw new FlightLookupError("Flight lookup is busy right now. Enter the details by hand.");
+    throw new FlightLookupError("Couldn't reach the flight service. Try again or enter the details by hand.");
+  }
   return res.json();
 }
 
 export class FlightLookupError extends Error {}
 
-/** Looks up a flight by number and local departure date, using a shared cache. */
-export async function lookupFlight(rawNumber: string, date: string): Promise<Flight[]> {
+function startOfMonthUtc() {
+  const d = new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+}
+
+/** Keeps one rider, or a busy month, from using up the flight API plan. */
+async function checkLimits(db: ReturnType<typeof createServiceClient>, userId: string | null) {
+  const perUser = Number(process.env.FLIGHT_LOOKUPS_PER_USER_PER_DAY) || DEFAULT_PER_USER_PER_DAY;
+  const perMonth = Number(process.env.FLIGHT_LOOKUPS_PER_MONTH) || DEFAULT_PER_MONTH;
+  const [{ count: mine }, { count: month }] = await Promise.all([
+    userId
+      ? db
+          .from("flight_lookups")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString())
+      : Promise.resolve({ count: 0 }),
+    db.from("flight_lookups").select("id", { count: "exact", head: true }).gte("created_at", startOfMonthUtc()),
+  ]);
+  if ((month ?? 0) >= perMonth) {
+    console.error(`[flights] Monthly limit of ${perMonth} lookups reached. Raise FLIGHT_LOOKUPS_PER_MONTH after upgrading the plan.`);
+    throw new FlightLookupError("Flight lookup is busy right now. Enter the details by hand.");
+  }
+  if ((mine ?? 0) >= perUser) {
+    throw new FlightLookupError("You've looked up a lot of flights today. Enter the details by hand.");
+  }
+}
+
+/**
+ * Looks up a flight by number and local departure date, using a shared cache.
+ * Pass the rider's id so lookups that reach the paid API count towards their daily limit.
+ */
+export async function lookupFlight(rawNumber: string, date: string, userId: string | null = null): Promise<Flight[]> {
   const number = normalizeFlightNumber(rawNumber);
   if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(number) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new FlightLookupError("Enter a flight number like 6E123 and a date.");
@@ -45,6 +85,11 @@ export async function lookupFlight(rawNumber: string, date: string): Promise<Fli
     }
   }
 
+  if (!process.env.RAPIDAPI_KEY) throw new FlightLookupError("Flight lookup isn't set up yet. Enter the details by hand.");
+  if (db) {
+    await checkLimits(db, userId);
+    await db.from("flight_lookups").insert({ user_id: userId, flight_number: number, flight_date: date });
+  }
   const payload = await fetchFromApi(number, date);
   if (db) {
     await db
