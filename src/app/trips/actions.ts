@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { FlightLookupError, lookupFlight } from "@/lib/flights";
-import { findAirport, placeDetails, PlacesError } from "@/lib/places";
+import { findAirport, placeDetails, PlacesError, reverseGeocode } from "@/lib/places";
 import { kerbsideTime, normalizeFlightNumber, type Direction } from "@/lib/rideTime";
 import { requireUser } from "@/lib/supabase/server";
 
@@ -14,6 +14,13 @@ export async function getPlace(placeId: string, sessionToken: string) {
   } catch (e) {
     return { error: e instanceof PlacesError ? e.message : "Couldn't load that address." };
   }
+}
+
+/** Address and area suggestions for the rider's current location. */
+export async function getAddressAt(lat: number, lng: number) {
+  await requireUser();
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return reverseGeocode(lat, lng);
 }
 
 export type NewTrip = {
