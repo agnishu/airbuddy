@@ -1,16 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUser } from "@/lib/supabase/server";
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const { deleted } = await searchParams;
   if (!isSupabaseConfigured) return <SetupNeeded />;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser(supabase);
   if (user) redirect("/trips");
 
   return (

@@ -50,14 +50,20 @@ export function AddressInput({
     if (value || query.trim().length < 3) return;
     if (!session.current) session.current = crypto.randomUUID();
     const timer = setTimeout(async () => {
-      const res = await fetch(`/api/places/autocomplete?q=${encodeURIComponent(query)}&session=${session.current}`);
-      const data = await res.json();
-      if (!res.ok) {
-        setMessage(data.error);
+      try {
+        const res = await fetch(`/api/places/autocomplete?q=${encodeURIComponent(query)}&session=${session.current}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setMessage(data.error ?? `Address search isn't working right now (HTTP ${res.status}). Use your current location instead.`);
+          setSuggestions([]);
+        } else {
+          const found: Suggestion[] = data.suggestions ?? [];
+          setMessage(found.length ? null : "No matching addresses. Try a street or landmark name.");
+          setSuggestions(found);
+        }
+      } catch {
+        setMessage("Couldn't search addresses. Check your connection and try again.");
         setSuggestions([]);
-      } else {
-        setMessage(null);
-        setSuggestions(data.suggestions);
       }
     }, 300);
     return () => clearTimeout(timer);

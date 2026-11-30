@@ -21,12 +21,33 @@ export async function createClient() {
   });
 }
 
+export type SessionUser = {
+  id: string;
+  email?: string;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+};
+
+/**
+ * The signed-in user from the verified session token. getClaims() checks the token's signature
+ * locally (no round trip to Supabase Auth on every page), unlike getUser().
+ */
+export async function currentUser(supabase: Awaited<ReturnType<typeof createClient>>): Promise<SessionUser | null> {
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) return null;
+  return {
+    id: claims.sub,
+    email: typeof claims.email === "string" ? claims.email : undefined,
+    user_metadata: claims.user_metadata as Record<string, unknown> | undefined,
+    app_metadata: claims.app_metadata as Record<string, unknown> | undefined,
+  };
+}
+
 /** The signed-in user, or a redirect to the login page. */
 export async function requireUser() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser(supabase);
   if (!user) redirect("/login");
   return { supabase, user };
 }
