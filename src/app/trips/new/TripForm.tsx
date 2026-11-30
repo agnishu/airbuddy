@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import type { Flight } from "@/lib/flightParse";
 import { suggestedLeaveBy, type Direction } from "@/lib/rideTime";
 import { createTrip } from "../actions";
@@ -12,11 +12,17 @@ function toLocalInput(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+const noSubscribe = () => () => {};
+
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
-export function TripForm({ defaultSameGender, today }: { defaultSameGender: boolean; today: string }) {
+export function TripForm({ defaultSameGender, today: serverToday }: { defaultSameGender: boolean; today: string }) {
+  // "Now" in the rider's own time zone, so past dates and times can't be picked. Read after
+  // the page loads so the server-rendered HTML and the browser agree.
+  const now = useSyncExternalStore(noSubscribe, () => toLocalInput(new Date()).slice(0, 15), () => "");
+  const today = now.slice(0, 10) || serverToday;
   const [direction, setDirection] = useState<Direction>("to_airport");
   const [flightNumber, setFlightNumber] = useState("");
   const [flightDate, setFlightDate] = useState(today);
@@ -77,6 +83,11 @@ export function TripForm({ defaultSameGender, today }: { defaultSameGender: bool
     if (!manual && !flight) return setError("Look up your flight first.");
     if (!address) return setError("Choose your address.");
     if (toAirport && !leaveBy) return setError("Choose when you want to leave.");
+    if (flightDate < today) return setError("Pick today or a later date.");
+    if (toAirport && new Date(leaveBy).getTime() < Date.now() - 5 * 60_000) return setError("Your leave-by time has already passed.");
+    if (manual && toAirport && manualTime && new Date(manualTime).getTime() < Date.now()) {
+      return setError("That departure time has already passed.");
+    }
     startSaving(async () => {
       const result = await createTrip({
         direction,
@@ -241,6 +252,7 @@ export function TripForm({ defaultSameGender, today }: { defaultSameGender: bool
                 id="ftime"
                 type="datetime-local"
                 className="field"
+                min={toAirport && now ? `${now}0` : undefined}
                 value={manualTime}
                 onChange={(e) => {
                   setManualTime(e.target.value);
@@ -264,7 +276,7 @@ export function TripForm({ defaultSameGender, today }: { defaultSameGender: bool
           <label className="label" htmlFor="leave">
             Leave by
           </label>
-          <input id="leave" type="datetime-local" className="field" value={leaveBy} onChange={(e) => setLeaveBy(e.target.value)} required />
+          <input id="leave" type="datetime-local" className="field" min={now ? `${now}0` : undefined} value={leaveBy} onChange={(e) => setLeaveBy(e.target.value)} required />
           <p className="mt-1 text-xs text-slate-500">We suggest 2.5 hours before departure. You&apos;ll match riders leaving within an hour of this.</p>
         </div>
       )}

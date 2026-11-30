@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
+import { NotificationsPrompt } from "@/components/Notifications";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
@@ -80,6 +81,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         </section>
 
         {typeof error === "string" && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+        {trip.status === "open" && <NotificationsPrompt />}
 
         {chats.length > 0 && (
           <section className="space-y-2">

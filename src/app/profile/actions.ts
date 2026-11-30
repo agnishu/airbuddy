@@ -1,6 +1,8 @@
 "use server";
 
+import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { deliverPending } from "@/lib/push";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
 
 const GENDERS = ["female", "male", "other", "undisclosed"];
@@ -54,6 +56,7 @@ export async function deleteAccount(formData: FormData) {
     .select("id")
     .in("status", ["pending", "accepted", "confirmed"]);
   for (const r of requests ?? []) await supabase.rpc("cancel_match", { p_request_id: r.id });
+  after(deliverPending);
 
   const admin = createServiceClient();
   const { data: files } = await admin.storage.from("avatars").list(user.id, { limit: 100 });

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushNotifications } from "@/lib/notifyClient";
 import { createClient } from "@/lib/supabase/client";
 
 export type Plan = {
@@ -97,6 +98,7 @@ export function Chat({
       .select("id, sender_id, kind, body, plan, plan_status, created_at")
       .single<Message>();
     if (error || !data) return setError("Message not sent. Try again.");
+    flushNotifications();
     setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]));
   }
 
@@ -111,6 +113,7 @@ export function Chat({
     };
     const { error } = await supabase.rpc("propose_plan", { p_request_id: requestId, p_plan: plan });
     if (error) return setError(error.message);
+    flushNotifications();
     setPlanOpen(false);
     router.refresh();
   }
@@ -118,6 +121,7 @@ export function Chat({
   async function acceptPlan(messageId: string) {
     const { error } = await supabase.rpc("accept_plan", { p_message_id: messageId });
     if (error) return setError(error.message);
+    flushNotifications();
     router.refresh();
   }
 
