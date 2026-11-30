@@ -1,5 +1,5 @@
 import "server-only";
-import { areaCandidates } from "@/lib/placeAreas";
+import { areaCandidates, osmAreaCandidates, osmShortAddress } from "@/lib/placeAreas";
 
 const API = "https://places.googleapis.com/v1";
 
@@ -70,11 +70,18 @@ export async function placeDetails(placeId: string, sessionToken?: string): Prom
   };
 }
 
+type Located = Omit<Place, "lat" | "lng"> & { source: "google" | "osm" };
+
 /**
- * The street address and area names for a point, from the Geocoding API (enable it on the same key).
- * Returns null when the key isn't set or Google has nothing, so riders type the area themselves.
+ * The street address and area names for a point. Tries Google's Geocoding API first (enable it on the
+ * same key as Places), then OpenStreetMap's free Nominatim service. Returns null when neither has an
+ * answer, so riders type the area themselves.
  */
-export async function reverseGeocode(lat: number, lng: number): Promise<Omit<Place, "lat" | "lng"> | null> {
+export async function reverseGeocode(lat: number, lng: number): Promise<Located | null> {
+  return (await googleReverse(lat, lng)) ?? (await osmReverse(lat, lng));
+}
+
+async function googleReverse(lat: number, lng: number): Promise<Located | null> {
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key) return null;
   const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -82,18 +89,51 @@ export async function reverseGeocode(lat: number, lng: number): Promise<Omit<Pla
   url.searchParams.set("language", "en");
   url.searchParams.set("key", key);
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5000) });
     const data = await res.json();
     if (data.status !== "OK" || !data.results?.length) {
-      if (data.status !== "ZERO_RESULTS") console.error(`[places] reverse geocode: ${data.status} ${data.error_message ?? ""}`);
+      // REQUEST_DENIED usually means the Geocoding API isn't enabled or billing isn't set up.
+      if (data.status !== "ZERO_RESULTS") console.error(`[places] Google reverse geocode: ${data.status} ${data.error_message ?? ""}`);
       return null;
     }
     type Result = { formatted_address: string; address_components: { long_name: string; types: string[] }[] };
     const results = data.results as Result[];
     // Area names can sit on any of the results (street, neighbourhood, city), so all are considered.
     const areas = areaCandidates(results.flatMap((r) => r.address_components.map((c) => ({ name: c.long_name, types: c.types }))));
-    return { address: results[0].formatted_address, area: areas[0] ?? "", areas };
-  } catch {
+    return { address: results[0].formatted_address, area: areas[0] ?? "", areas, source: "google" };
+  } catch (e) {
+    console.error("[places] Google reverse geocode failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+// Nominatim's usage policy asks for an identifying User-Agent and at most one request per second,
+// which one tap per trip stays well within. https://operations.osmfoundation.org/policies/nominatim/
+async function osmReverse(lat: number, lng: number): Promise<Located | null> {
+  const url = new URL("https://nominatim.openstreetmap.org/reverse");
+  url.searchParams.set("lat", String(lat));
+  url.searchParams.set("lon", String(lng));
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("zoom", "18");
+  url.searchParams.set("addressdetails", "1");
+  url.searchParams.set("accept-language", "en");
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": `Airbuddy/1.0${site ? ` (${site})` : ""}`, Referer: site || "https://airbuddy.app" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      console.error(`[places] OpenStreetMap reverse geocode returned HTTP ${res.status}`);
+      return null;
+    }
+    const data = await res.json();
+    if (!data?.address) return null;
+    const areas = osmAreaCandidates(data.address);
+    return { address: osmShortAddress(data.address, data.display_name ?? ""), area: areas[0] ?? "", areas, source: "osm" };
+  } catch (e) {
+    console.error("[places] OpenStreetMap reverse geocode failed:", e instanceof Error ? e.message : e);
     return null;
   }
 }

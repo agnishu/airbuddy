@@ -45,6 +45,8 @@ hosted on Vercel.
 4. **Google Maps**: in the same Google Cloud project, enable **Places API (New)** (address search) and **Geocoding API**
    (turns "Use my current location" into an address and area), and create an API key restricted to those two APIs.
    Set a budget alert, and cap requests per day under each API's Quotas page.
+   Google Maps needs a billing account linked to the project (Billing → Link a billing account), even within the free
+   monthly usage. Without Geocoding, current location falls back to OpenStreetMap's free Nominatim service.
 5. **AeroDataBox**: subscribe on [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing) and copy the key into
    `RAPIDAPI_KEY`. Each lookup of a new flight and date costs 2 units; repeat lookups within 6 hours come from the cache.
    The free Basic plan (400 units, about 200 lookups a month, non-commercial) is enough to test; Pro (5,000 units,

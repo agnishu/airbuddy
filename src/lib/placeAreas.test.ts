@@ -16,3 +16,24 @@ test("neighbourhood first, then finer and coarser names, no repeats", () => {
 test("no area types gives no suggestions", () => {
   assert.deepEqual(areaCandidates([{ name: "560038", types: ["postal_code"] }]), []);
 });
+
+import { osmAreaCandidates, osmShortAddress } from "./placeAreas.ts";
+
+const osm = {
+  road: "12th Main Road",
+  neighbourhood: "HAL 2nd Stage",
+  suburb: "Indiranagar",
+  city: "Bengaluru",
+  state: "Karnataka",
+  postcode: "560038",
+};
+
+test("OpenStreetMap areas: most local first", () => {
+  assert.deepEqual(osmAreaCandidates(osm), ["HAL 2nd Stage", "Indiranagar", "Bengaluru"]);
+  assert.deepEqual(osmAreaCandidates(undefined), []);
+});
+
+test("OpenStreetMap short address", () => {
+  assert.equal(osmShortAddress(osm, "x"), "12th Main Road, HAL 2nd Stage, Indiranagar, Bengaluru");
+  assert.equal(osmShortAddress({ state: "Karnataka" }, "Somewhere, Karnataka, India"), "Somewhere, Karnataka, India");
+});

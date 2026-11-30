@@ -13,6 +13,8 @@ export type ChosenAddress = {
   areas?: string[];
   /** For current location: how far off the position may be, in metres. */
   accuracy?: number;
+  /** OpenStreetMap data must be credited where it is shown. */
+  source?: "google" | "osm";
 };
 
 // Beyond this the 2 km matching gets unreliable, so riders are asked to check.
@@ -98,6 +100,7 @@ export function AddressInput({
       lat,
       lng,
       accuracy: Math.round(accuracy),
+      source: found?.source,
     });
   }
 
@@ -109,7 +112,10 @@ export function AddressInput({
       {value ? (
         <div className="card space-y-3">
           <div className="flex items-start justify-between gap-3">
-            <p className="text-sm">{value.address}</p>
+            <div>
+              <p className="text-sm">{value.address}</p>
+              {value.source === "osm" && <p className="mt-0.5 text-[11px] text-slate-400">Address © OpenStreetMap contributors</p>}
+            </div>
             <button
               type="button"
               className="text-sm font-medium text-sky-700"
