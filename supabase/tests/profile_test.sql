@@ -55,3 +55,19 @@ end $$;
 reset role;
 update profiles set gender = 'male' where id = '00000000-0000-0000-0000-0000000000f1';
 select pg_temp.check((select gender from profiles where id = '00000000-0000-0000-0000-0000000000f1') = 'male', 'support can correct gender');
+
+-- Names lock once the profile is set up (they're checked against boarding passes).
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
+update profiles set full_name = 'Gita Rao' where id = auth.uid();
+select pg_temp.check((select full_name from profiles where id = auth.uid()) = 'Gita Rao', 'name editable before setup is finished');
+select accept_terms();
+do $$ begin
+  update profiles set full_name = 'Someone Else' where id = auth.uid();
+  raise exception 'FAILED: rider changed name after setup';
+exception when check_violation then
+  raise notice 'ok: rider cannot change name after setup';
+end $$;
+reset role;
+update profiles set full_name = 'Gita R Rao' where id = '00000000-0000-0000-0000-0000000000f1';
+select pg_temp.check((select full_name from profiles where id = '00000000-0000-0000-0000-0000000000f1') = 'Gita R Rao', 'support can correct a name');

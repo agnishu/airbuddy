@@ -11,6 +11,7 @@ export type Trip = {
   ride_time: string;
   area: string;
   status: "open" | "matched" | "cancelled";
+  boarding_pass_verified_at?: string | null;
 };
 
 export type Match = {
@@ -24,6 +25,7 @@ export type Match = {
   same_terminal: boolean;
   ride_time: string;
   score: number;
+  boarding_pass_verified: boolean;
 };
 
 export type RequestStatus = "pending" | "accepted" | "declined" | "expired" | "confirmed" | "cancelled";

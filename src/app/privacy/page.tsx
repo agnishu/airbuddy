@@ -15,10 +15,15 @@ export default function PrivacyPage() {
         photo you upload; your gender, if you choose to give it; and for each trip, your flight,
         address, and the time you want to travel.
       </p>
+      <p>
+        If you verify a boarding pass, your phone reads its barcode and sends us only the barcode text (name, flight, date and
+        airports). We check it against your profile and trip, keep only whether it matched, and discard the rest. The photo or PDF
+        never leaves your phone.
+      </p>
       <h2>What other riders see</h2>
       <p>
         Only your first name, photo, the area you&apos;re in, a rough distance (under 1 km or 1 to 2 km) and how far apart your
-        times are. Never your address, email, phone number or gender.
+        times are, and whether your boarding pass is verified. Never your address, email, phone number or gender.
       </p>
       <h2>How long we keep it</h2>
       <p>

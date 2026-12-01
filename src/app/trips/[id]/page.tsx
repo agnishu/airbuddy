@@ -7,6 +7,7 @@ import { NotificationsPrompt } from "@/components/Notifications";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
+import { BoardingPass, VerifiedBadge } from "./BoardingPass";
 
 type Request = {
   id: string;
@@ -42,7 +43,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
 
   const { data: trip } = await supabase
     .from("trips")
-    .select("id, direction, flight_number, airport_iata, airport_name, terminal, flight_time, ride_time, area, status")
+    .select("id, direction, flight_number, airport_iata, airport_name, terminal, flight_time, ride_time, area, status, boarding_pass_verified_at")
     .eq("id", id)
     .single<Trip>();
   if (!trip) notFound();
@@ -80,6 +81,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           </p>
         </section>
 
+        {trip.status !== "cancelled" && <BoardingPass tripId={trip.id} verified={!!trip.boarding_pass_verified_at} />}
+
         {typeof error === "string" && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
         {trip.status === "open" && <NotificationsPrompt />}
@@ -103,6 +106,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
               const m = matches.find((x) => x.trip_id === r.from_trip_id);
               return (
                 <div key={r.id} className="card space-y-3">
+                  {m?.boarding_pass_verified && <VerifiedBadge small />}
                   <p className="text-sm">
                     <span className="font-semibold">{m?.first_name ?? "A rider"}</span>
                     {m ? ` · ${m.area}, ${m.distance_band} · ${timeGap(m.minutes_apart, toAirport)}` : " wants to share a ride"}
@@ -139,6 +143,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                   <Avatar src={m.photo_url} />
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="font-semibold">{m.first_name}</p>
+                    {m.boarding_pass_verified && <VerifiedBadge small />}
                     <p className="text-slate-600">
                       {m.area} · {m.distance_band}
                     </p>

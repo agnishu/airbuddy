@@ -7,7 +7,8 @@ import { redirect } from "next/navigation";
 import { FlightLookupError, lookupFlight } from "@/lib/flights";
 import { findAirport, placeDetails, PlacesError, reverseGeocode } from "@/lib/places";
 import { kerbsideTime, normalizeFlightNumber, type Direction } from "@/lib/rideTime";
-import { requireUser } from "@/lib/supabase/server";
+import { checkBoardingPass, type PassCheck } from "@/lib/boardingPass";
+import { createServiceClient, requireUser } from "@/lib/supabase/server";
 
 export async function getPlace(placeId: string, sessionToken: string) {
   await requireUser();
@@ -162,4 +163,55 @@ export async function respondToRequest(tripId: string, requestId: string, accept
   after(deliverPending);
   if (accept) redirect(`/chat/${requestId}`);
   revalidatePath(`/trips/${tripId}`);
+}
+
+/**
+ * Checks boarding pass barcodes read in the rider's browser against their profile name and this
+ * trip's flight, date and airport. Only the result is kept; the pass itself is never stored.
+ */
+export async function verifyBoardingPass(tripId: string, barcodes: string[]): Promise<{ ok: true } | { error: string }> {
+  const { supabase, user } = await requireUser();
+  const texts = barcodes.filter((b) => typeof b === "string").slice(0, 5).map((b) => b.slice(0, 2000));
+  const [{ data: trip }, { data: profile }] = await Promise.all([
+    supabase
+      .from("trips")
+      .select("id, direction, flight_number, flight_date, airport_iata, status")
+      .eq("id", tripId)
+      .eq("user_id", user.id)
+      .single(),
+    supabase.from("profiles").select("full_name").eq("id", user.id).single(),
+  ]);
+  if (!trip || trip.status === "cancelled") return { error: "Trip not found." };
+  if (!profile?.full_name) return { error: "Add your name to your profile first." };
+
+  const rank = { ok: 3, name: 2, flight: 1, unreadable: 0 };
+  let best: PassCheck = { ok: false, reason: "unreadable" };
+  for (const text of texts) {
+    const result = checkBoardingPass(text, {
+      profileName: profile.full_name,
+      flightNumber: trip.flight_number,
+      flightDate: trip.flight_date,
+      airportIata: trip.airport_iata,
+      direction: trip.direction,
+    });
+    if (rank[result.ok ? "ok" : result.reason] > rank[best.ok ? "ok" : best.reason]) best = result;
+  }
+  if (!best.ok) {
+    return {
+      error: {
+        unreadable: "That doesn't look like a boarding pass barcode. Try a sharper photo of the barcode, or the PDF from the airline.",
+        flight: `This boarding pass is for a different flight, date or airport than this trip (${trip.flight_number} on ${trip.flight_date}).`,
+        name: `The name on this boarding pass doesn't match your profile name, ${profile.full_name}. Contact us if your profile name is wrong.`,
+      }[best.reason],
+    };
+  }
+
+  const { error } = await createServiceClient()
+    .from("trips")
+    .update({ boarding_pass_verified_at: new Date().toISOString() })
+    .eq("id", tripId)
+    .eq("user_id", user.id);
+  if (error) return { error: "Couldn't save the result. Please try again." };
+  revalidatePath(`/trips/${tripId}`);
+  return { ok: true };
 }

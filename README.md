@@ -59,6 +59,15 @@ hosted on Vercel.
 
 Without the flight or maps keys the app still works: riders enter flight details by hand and use their current location.
 
+## Boarding pass verification
+
+Riders scan or upload their boarding pass on the trip page. The barcode (IATA BCBP, usually PDF417) is read in the
+browser with `zxing-wasm`; PDFs are rendered with `pdfjs-dist`. Only the barcode text reaches the server, which checks the
+name against the profile and the flight, date and airport against the trip (`src/lib/boardingPass.ts`), then sets
+`trips.boarding_pass_verified_at`. Barcodes aren't signed, so treat this as a trust signal. The decoder files in
+`public/zxing_reader.wasm` and `public/pdf.worker.min.mjs` are copied from `node_modules`; copy them again after upgrading
+either package.
+
 ## Development
 
 ```bash

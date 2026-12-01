@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Header } from "@/components/Header";
-import { NotificationsSetting, SignOutButton } from "@/components/Notifications";
+import {
+  NotificationsSetting,
+  SignOutButton,
+} from "@/components/Notifications";
 import { isProfileComplete, maskPhone, PROFILE_FIELDS } from "@/lib/profile";
 import { requireUser } from "@/lib/supabase/server";
 import { deleteAccount, saveProfile, signOut } from "./actions";
@@ -15,113 +18,221 @@ const genders = [
 
 const errors: Record<string, string> = {
   photo: "Please add a photo so your match can recognise you.",
-  terms: "Please confirm you're 18 or older and agree to the Terms and Privacy Policy.",
+  terms:
+    "Please confirm you're 18 or older and agree to the Terms and Privacy Policy.",
   confirm: "Tick the box to confirm you want to delete your account.",
-  paused: "Your account is paused while we review a report, so it can't be deleted right now. Contact us and we'll help.",
+  paused:
+    "Your account is paused while we review a report, so it can't be deleted right now. Contact us and we'll help.",
   delete: "Couldn't delete your account. Please try again.",
 };
 
 /** How the rider logged in, so people with two accounts know which one they're on. */
-function loginMethod(user: { email?: string; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> }) {
+function loginMethod(user: {
+  email?: string;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+}) {
   const phone = user.user_metadata?.phone;
-  if (typeof phone === "string" && phone) return `your mobile number ${maskPhone(phone)}`;
-  if (user.app_metadata?.provider === "google" && user.email) return `Google (${user.email})`;
+  if (typeof phone === "string" && phone)
+    return `your mobile number ${maskPhone(phone)}`;
+  if (user.app_metadata?.provider === "google" && user.email)
+    return `Google (${user.email})`;
   return user.email ?? "your account";
 }
 
-export default async function ProfilePage({ searchParams }: PageProps<"/profile">) {
+export default async function ProfilePage({
+  searchParams,
+}: PageProps<"/profile">) {
   const { next, error } = await searchParams;
   const { supabase, user } = await requireUser();
-  const { data: profile } = await supabase.from("profiles").select(PROFILE_FIELDS).eq("id", user.id).single();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select(PROFILE_FIELDS)
+    .eq("id", user.id)
+    .single();
   const complete = isProfileComplete(profile);
-  const message = typeof error === "string" ? (errors[error] ?? "Please enter your name and choose an option below.") : null;
+  const message =
+    typeof error === "string"
+      ? (errors[error] ?? "Please enter your name and choose an option below.")
+      : null;
 
   return (
     <>
-      <Header title={complete ? "Your profile" : "Set up your profile"} back={complete ? "/trips" : undefined} profileLink={false} />
+      <Header
+        title={complete ? "Your profile" : "Set up your profile"}
+        back={complete ? "/trips" : undefined}
+        profileLink={false}
+      />
       <main className="flex-1 space-y-6 px-4 py-6">
         {!complete && (
           <p className="text-sm text-slate-600">
-            One quick step before you find a ride buddy. Your photo and first name help the other rider spot you at the pickup point.
+            One quick step before you find a ride buddy. Your photo and first
+            name help the other rider spot you at the pickup point.
           </p>
         )}
 
         <PhotoUpload userId={user.id} initialUrl={profile?.photo_url ?? null} />
 
-        {message && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+        {message && (
+          <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+            {message}
+          </p>
+        )}
 
-        <form action={saveProfile} className="space-y-5">
-          <input type="hidden" name="next" value={typeof next === "string" ? next : "/trips"} />
-          <div>
-            <label className="label" htmlFor="full_name">
-              Name
-            </label>
-            <input id="full_name" name="full_name" className="field" defaultValue={profile?.full_name ?? ""} required maxLength={80} />
-            <p className="mt-1 text-sm text-slate-500">Other riders see only your first name.</p>
-          </div>
-          {profile?.gender ? (
+        {complete ? (
+          <section className="space-y-3">
+            <div>
+              <p className="label">Name</p>
+              <p className="card py-3">{profile?.full_name}</p>
+            </div>
             <div>
               <p className="label">Gender</p>
-              <p className="card py-3">{genders.find((g) => g.value === profile.gender)?.label ?? profile.gender}</p>
-              <p className="mt-1 text-sm text-slate-500">
-                Used only for same-gender matching and never shown to other riders. It can&apos;t be changed once set; contact us if
-                it&apos;s wrong.
+              <p className="card py-3">
+                {genders.find((g) => g.value === profile?.gender)?.label ??
+                  profile?.gender}
               </p>
             </div>
-          ) : (
-            <fieldset>
-              <legend className="label">Gender</legend>
-              <p className="mb-2 text-sm text-slate-500">
-                Used only for same-gender matching, which is on by default for women. Never shown to other riders. Choose carefully:
-                it can&apos;t be changed later.
+            <p className="text-sm text-slate-500">
+              Your name is checked against your boarding pass and your gender is
+              used only for same-gender matching, so neither can be changed.
+              Other riders see only your first name. Contact us if something is
+              wrong.
+            </p>
+          </section>
+        ) : (
+          <form action={saveProfile} className="space-y-5">
+            <input
+              type="hidden"
+              name="next"
+              value={typeof next === "string" ? next : "/trips"}
+            />
+            <div>
+              <label className="label" htmlFor="full_name">
+                Name
+              </label>
+              <input
+                id="full_name"
+                name="full_name"
+                className="field"
+                defaultValue={profile?.full_name ?? ""}
+                required
+                maxLength={80}
+                autoComplete="name"
+              />
+              <p className="mt-1 text-sm text-slate-500">
+                Enter your full name exactly as it appears on your boarding pass
+                and ID. It&apos;s used to verify your boarding pass and
+                can&apos;t be changed later. Other riders see only your first
+                name.
               </p>
-              <div className="space-y-2">
-                {genders.map((g) => (
-                  <label key={g.value} className="card flex items-center gap-3 py-3">
-                    <input type="radio" name="gender" value={g.value} required className="h-5 w-5 accent-sky-700" />
-                    {g.label}
-                  </label>
-                ))}
+            </div>
+            {profile?.gender ? (
+              <div>
+                <p className="label">Gender</p>
+                <p className="card py-3">
+                  {genders.find((g) => g.value === profile.gender)?.label ??
+                    profile.gender}
+                </p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Used only for same-gender matching and never shown to other
+                  riders. It can&apos;t be changed once set; contact us if
+                  it&apos;s wrong.
+                </p>
               </div>
-            </fieldset>
-          )}
-          {!profile?.terms_accepted_at && (
-            <label className="flex items-start gap-3 text-sm text-slate-700">
-              <input type="checkbox" name="terms" required className="mt-0.5 h-5 w-5 shrink-0 accent-sky-700" />
-              <span>
-                I&apos;m 18 or older and I agree to the{" "}
-                <Link href="/terms" className="font-medium text-sky-700 underline" target="_blank">
-                  Terms
-                </Link>{" "}
-                and{" "}
-                <Link href="/privacy" className="font-medium text-sky-700 underline" target="_blank">
-                  Privacy Policy
-                </Link>
-                .
-              </span>
-            </label>
-          )}
-          <button className="btn-primary w-full">{complete ? "Save" : "Continue"}</button>
-        </form>
+            ) : (
+              <fieldset>
+                <legend className="label">Gender</legend>
+                <p className="mb-2 text-sm text-slate-500">
+                  Used only for same-gender matching, which is on by default for
+                  women. Never shown to other riders. Choose carefully: it
+                  can&apos;t be changed later.
+                </p>
+                <div className="space-y-2">
+                  {genders.map((g) => (
+                    <label
+                      key={g.value}
+                      className="card flex items-center gap-3 py-3"
+                    >
+                      <input
+                        type="radio"
+                        name="gender"
+                        value={g.value}
+                        required
+                        className="h-5 w-5 accent-sky-700"
+                      />
+                      {g.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {!profile?.terms_accepted_at && (
+              <label className="flex items-start gap-3 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  name="terms"
+                  required
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-sky-700"
+                />
+                <span>
+                  I&apos;m 18 or older and I agree to the{" "}
+                  <Link
+                    href="/terms"
+                    className="font-medium text-sky-700 underline"
+                    target="_blank"
+                  >
+                    Terms
+                  </Link>{" "}
+                  and{" "}
+                  <Link
+                    href="/privacy"
+                    className="font-medium text-sky-700 underline"
+                    target="_blank"
+                  >
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
+              </label>
+            )}
+            <button className="btn-primary w-full">Continue</button>
+          </form>
+        )}
 
         <div className="space-y-3 border-t border-slate-200 pt-6">
-          <p className="text-sm text-slate-500">Logged in with {loginMethod(user)}.</p>
+          <p className="text-sm text-slate-500">
+            Logged in with {loginMethod(user)}.
+          </p>
           <NotificationsSetting />
           <SignOutButton signOut={signOut} />
         </div>
 
-        <details id="delete" className="rounded-xl border border-slate-200 p-4" open={error === "confirm" || error === "paused" || error === "delete"}>
-          <summary className="cursor-pointer text-sm font-medium text-red-700">Delete my account</summary>
+        <details
+          id="delete"
+          className="rounded-xl border border-slate-200 p-4"
+          open={error === "confirm" || error === "paused" || error === "delete"}
+        >
+          <summary className="cursor-pointer text-sm font-medium text-red-700">
+            Delete my account
+          </summary>
           <form action={deleteAccount} className="mt-3 space-y-3">
             <p className="text-sm text-slate-600">
-              This removes your profile, photo, trips and chats, and cancels any ride you&apos;ve agreed. It can&apos;t be undone. You can
-              sign up again later with the same number or Google account.
+              This removes your profile, photo, trips and chats, and cancels any
+              ride you&apos;ve agreed. It can&apos;t be undone. You can sign up
+              again later with the same number or Google account.
             </p>
             <label className="flex items-start gap-3 text-sm text-slate-700">
-              <input type="checkbox" name="confirm" required className="mt-0.5 h-5 w-5 shrink-0 accent-red-700" />
+              <input
+                type="checkbox"
+                name="confirm"
+                required
+                className="mt-0.5 h-5 w-5 shrink-0 accent-red-700"
+              />
               Yes, delete my account and everything in it.
             </label>
-            <button className="w-full rounded-xl bg-red-700 px-4 py-3 font-semibold text-white">Delete my account</button>
+            <button className="w-full rounded-xl bg-red-700 px-4 py-3 font-semibold text-white">
+              Delete my account
+            </button>
           </form>
         </details>
       </main>
