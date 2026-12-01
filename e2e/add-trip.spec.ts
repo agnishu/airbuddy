@@ -1,10 +1,10 @@
 import { HEBBAL_GPS } from "./fixtures";
-import { chooseAddress, expect, test, tomorrow } from "./helpers";
+import { chooseAddress, expect, openNewTrip, test, tomorrow } from "./helpers";
 
 test.describe("Adding a trip", () => {
   test("by flight number: times are filled in and the trip is saved", async ({ rider }) => {
     const { page, errors } = await rider({ name: "Rahul Verma" });
-    await page.goto("/trips/new");
+    await openNewTrip(page);
     await page.getByLabel("Departure date").fill(tomorrow());
     await page.getByLabel("Flight number").fill("6E 2131");
     // Looked up by itself after a pause in typing.
@@ -33,7 +33,7 @@ test.describe("Adding a trip", () => {
 
   test("a flight number with two routes asks which one the rider is on", async ({ rider }) => {
     const { page } = await rider({ name: "Vikram Rao" });
-    await page.goto("/trips/new");
+    await openNewTrip(page);
     await page.getByLabel("Departure date").fill(tomorrow());
     await page.getByLabel("Flight number").fill("AI 101");
     await expect(page.getByText("This flight number flies more than one route that day")).toBeVisible();
@@ -49,7 +49,7 @@ test.describe("Adding a trip", () => {
 
   test("an unknown flight can be entered by hand with the airport search", async ({ rider }) => {
     const { page } = await rider({ name: "Sana Mirza", gender: "Woman" });
-    await page.goto("/trips/new");
+    await openNewTrip(page);
     await page.getByLabel("Departure date").fill(tomorrow());
     await page.getByLabel("Flight number").fill("QP 1234");
     await expect(page.getByText("No flight found with that number on that date.")).toBeVisible();
@@ -67,7 +67,7 @@ test.describe("Adding a trip", () => {
 
   test("when the flight service is busy, the rider is told and can type the details", async ({ rider }) => {
     const { page } = await rider({ name: "Dev Patel" });
-    await page.goto("/trips/new");
+    await openNewTrip(page);
     await page.getByLabel("Departure date").fill(tomorrow());
     await page.getByLabel("Flight number").fill("6E 999");
     await expect(page.getByText("Flight lookup is busy right now. Enter the details by hand.")).toBeVisible();
@@ -78,7 +78,7 @@ test.describe("Adding a trip", () => {
     const { page } = await rider({ name: "Nikhil Jain" });
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ ...HEBBAL_GPS, accuracy: 20 });
-    await page.goto("/trips/new");
+    await openNewTrip(page);
     await page.getByLabel("Departure date").fill(tomorrow());
     await page.getByLabel("Flight number").fill("6E 2131");
     await expect(page.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
@@ -92,7 +92,7 @@ test.describe("Adding a trip", () => {
 
   test("a trip from the airport uses the landing time", async ({ rider }) => {
     const { page } = await rider({ name: "Omar Sheikh" });
-    await page.goto("/trips/new");
+    await openNewTrip(page);
     await page.getByRole("button", { name: "From the airport" }).click();
     await page.getByLabel("Departure date of flight").fill(tomorrow());
     await page.getByLabel("Flight number").fill("6E 5310");
@@ -106,7 +106,7 @@ test.describe("Adding a trip", () => {
 
   test("the rider is told what's missing instead of saving a half-filled trip", async ({ rider }) => {
     const { page } = await rider({ name: "Tara Menon", gender: "Woman" });
-    await page.goto("/trips/new");
+    await openNewTrip(page);
     await page.getByLabel("Departure date").fill(tomorrow());
     await page.getByLabel("Flight number").fill("6E 2131");
     await expect(page.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();

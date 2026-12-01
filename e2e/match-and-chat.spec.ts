@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addTripToAirport, expect, test } from "./helpers";
+import { addTripToAirport, expect, openNewTrip, test } from "./helpers";
 
 /**
  * Current Chrome on Android returns a Promise from scrollIntoView. A chat effect written without braces
@@ -120,7 +120,7 @@ test("a declined request tells the asker, and riders far apart don't match", asy
 test("same-gender matching is on by default for women and hides riders of another gender", async ({ rider }) => {
   const hema = await rider({ name: "Hema Nair", gender: "Woman" });
   const irfan = await rider({ name: "Irfan Ali", gender: "Man" });
-  await hema.page.goto("/trips/new");
+  await openNewTrip(hema.page);
   await expect(hema.page.getByLabel(/Only match me with riders of my gender/)).toBeChecked();
   await addTripToAirport(hema.page, { search: "80 Feet", suggestion: "80 Feet Road" });
   await addTripToAirport(irfan.page, { search: "Sony World", suggestion: "Sony World Junction" });

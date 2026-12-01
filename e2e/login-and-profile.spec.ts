@@ -1,5 +1,5 @@
 import { OTP_CODE } from "./fixtures";
-import { expect, logIn, newPhone, newPhoneSession, setUpProfile, test } from "./helpers";
+import { expect, logIn, newPhone, newPhoneSession, ready, setUpProfile, test } from "./helpers";
 
 test.describe("Landing page and sign-up", () => {
   test("a new visitor on a phone is offered the Home Screen first, then reaches login", async ({ browser }) => {
@@ -22,6 +22,7 @@ test.describe("Landing page and sign-up", () => {
   test("phone login rejects a bad number and a wrong code", async ({ browser }) => {
     const { page, context } = await newPhoneSession(browser);
     await page.goto("/login");
+    await ready(page, "#phone");
     await page.getByLabel("Mobile number").fill("12345");
     await page.getByRole("button", { name: "Send code" }).click();
     await expect(page.getByText("Enter a 10-digit Indian mobile number.")).toBeVisible();

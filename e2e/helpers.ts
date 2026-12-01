@@ -47,9 +47,31 @@ export async function newPhoneSession(browser: Browser, { showPrompts = false } 
   return { context, page, errors };
 }
 
+/**
+ * Waits until the page is interactive: React has taken over the element (hydration). Typing or picking a file
+ * before that is lost, as it would be on a slow phone, so tests wait the way a rider's eyes would.
+ */
+export async function ready(page: Page, selector: string) {
+  await page.waitForFunction(
+    (sel) => {
+      const el = document.querySelector(sel);
+      return !!el && Object.keys(el).some((k) => k.startsWith("__reactProps"));
+    },
+    selector,
+    { timeout: 30_000 },
+  );
+}
+
+/** Opens the Add trip form, ready to type in. */
+export async function openNewTrip(page: Page) {
+  await page.goto("/trips/new");
+  await ready(page, "#flight");
+}
+
 /** Logs in with a phone number through the real login screen (the stand-in SMS service accepts OTP_CODE). */
 export async function logIn(page: Page, phone: string) {
   await page.goto("/login");
+  await ready(page, "#phone");
   await page.getByLabel("Mobile number").fill(phone);
   await page.getByRole("button", { name: "Send code" }).click();
   await expect(page.getByText(`We sent a 6-digit code to +91 ${phone.slice(0, 5)} ${phone.slice(5)}`)).toBeVisible();
@@ -60,14 +82,9 @@ export async function logIn(page: Page, phone: string) {
 /** Adds the photo, name, gender and consent that every new rider has to give. */
 export async function setUpProfile(page: Page, { name, gender }: { name: string; gender: "Woman" | "Man" | "Non-binary or other" | "Prefer not to say" }) {
   await expect(page).toHaveURL(/\/profile/);
-  // A file picked before the page has finished loading is ignored (as on a slow phone), so try again until it sticks.
-  // Only pick again if the app didn't react at all; an upload in progress is left to finish.
-  const reacted = page.getByText(/^(Uploading\.\.\.|Tap the photo to change it)$/);
-  await expect(async () => {
-    if (await reacted.isVisible()) return;
-    await page.locator("label", { hasText: "Choose a photo" }).locator("input[type=file]").setInputFiles("e2e/files/photo.png");
-    await expect(reacted).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 20_000 });
+  const input = page.locator("label", { hasText: "Choose a photo" }).locator("input[type=file]");
+  await ready(page, "input[type=file]");
+  await input.setInputFiles("e2e/files/photo.png");
   await expect(page.getByText("Tap the photo to change it")).toBeVisible({ timeout: 20_000 });
   await page.getByLabel("Name").fill(name);
   await page.getByLabel(gender, { exact: true }).check();
@@ -114,7 +131,7 @@ export async function chooseAddress(page: Page, search: string, suggestion: stri
 
 /** Adds a trip to the airport by flight number, the way most riders do, and waits for the trip page. */
 export async function addTripToAirport(page: Page, { flight = "6E 2131", date = tomorrow(), search, suggestion }: { flight?: string; date?: string; search: string; suggestion: string }) {
-  await page.goto("/trips/new");
+  await openNewTrip(page);
   await page.getByLabel("Departure date").fill(date);
   await page.getByLabel("Flight number").fill(flight);
   await expect(page.getByText(/Departs .* at /)).toBeVisible();
