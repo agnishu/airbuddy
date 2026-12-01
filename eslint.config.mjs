@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Copied third-party builds (barcode and PDF readers).
+    "public/*.mjs",
   ]),
 ]);
 

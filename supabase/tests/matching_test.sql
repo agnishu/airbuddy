@@ -45,6 +45,9 @@ select pg_temp.check((select array_agg(first_name order by score) from find_matc
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select pg_temp.check((select array_agg(first_name) from find_matches('10000000-0000-0000-0000-00000000000a')) = array['Bela'],
   'Asha (same-gender on) matches only Bela');
+select pg_temp.check((select not boarding_pass_verified from find_matches('10000000-0000-0000-0000-00000000000a')), 'unverified by default');
+update trips set boarding_pass_verified_at = now() where id = '10000000-0000-0000-0000-00000000000b';
+select pg_temp.check((select boarding_pass_verified from find_matches('10000000-0000-0000-0000-00000000000a')), 'matches show a verified boarding pass');
 select pg_temp.check((select distance_band from find_matches('10000000-0000-0000-0000-00000000000a')) = '1 to 2 km',
   'distance shown as a band, not an address');
 select pg_temp.check((select minutes_apart from find_matches('10000000-0000-0000-0000-00000000000a')) = 40,
@@ -126,6 +129,12 @@ exception when insufficient_privilege or check_violation then
 end $$;
 update trips set status = 'cancelled' where user_id = auth.uid();
 select pg_temp.check((select status from trips) = 'cancelled', 'riders can cancel their own trip');
+do $$ begin
+  update trips set boarding_pass_verified_at = now() where user_id = auth.uid();
+  raise exception 'FAILED: rider marked own boarding pass verified';
+exception when insufficient_privilege then
+  raise notice 'ok: riders cannot mark their own boarding pass verified';
+end $$;
 do $$ begin
   update profiles set paused = false where id = auth.uid();
   raise exception 'FAILED: rider edited paused flag';
