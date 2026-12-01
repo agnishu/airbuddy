@@ -90,7 +90,7 @@ export function InstallPrompt() {
         {target === "ios" ? (
           <ol className="list-decimal space-y-2 pl-5 text-sm">
             <li>
-              Tap the <span className="font-semibold">Share</span> button <ShareIcon /> at the bottom (or top) of Safari.
+              Tap the <span className="font-semibold">Share</span> button <ShareIcon /> in your browser (Safari or Chrome), at the bottom or top of the screen.
             </li>
             <li>
               Scroll down and tap <span className="font-semibold">Add to Home Screen</span>, then{" "}
