@@ -73,7 +73,7 @@ export async function createTrip(input: NewTrip): Promise<{ error: string }> {
   } else {
     const m = input.manual;
     if (!m || !/^[A-Za-z]{3}$/.test(m.airportIata) || Number.isNaN(Date.parse(m.flightTime))) {
-      return { error: "Enter the airport code (like BLR) and the flight time." };
+      return { error: "Choose the airport from the list and enter the flight time." };
     }
     airportIata = m.airportIata.toUpperCase();
     airportName = null;
