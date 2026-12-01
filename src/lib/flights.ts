@@ -3,6 +3,7 @@ import { supabaseSecretKey } from "@/lib/supabase/env";
 import { createServiceClient } from "@/lib/supabase/server";
 import { normalizeFlightNumber } from "@/lib/rideTime";
 import { parseFlights, type Flight } from "@/lib/flightParse";
+import { externalUrl } from "@/lib/externalUrl";
 
 export type { Flight };
 
@@ -16,7 +17,9 @@ async function fetchFromApi(number: string, date: string) {
   const key = process.env.RAPIDAPI_KEY;
   if (!key) throw new FlightLookupError("Flight lookup isn't set up yet. Enter the details by hand.");
   const res = await fetch(
-    `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(number)}/${date}?withAircraftImage=false&withLocation=false`,
+    externalUrl(
+      `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(number)}/${date}?withAircraftImage=false&withLocation=false`,
+    ),
     {
       headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": "aerodatabox.p.rapidapi.com" },
       cache: "no-store",

@@ -1,4 +1,5 @@
 import "server-only";
+import { externalUrl } from "@/lib/externalUrl";
 
 // Message Central VerifyNow: sends login codes by SMS from its own registered senders.
 const API = "https://cpaas.messagecentral.com";
@@ -31,7 +32,7 @@ async function authToken() {
     scope: "NEW",
     country: COUNTRY,
   });
-  const res = await fetch(`${API}/auth/v1/authentication/token?${params}`, { cache: "no-store" });
+  const res = await fetch(externalUrl(`${API}/auth/v1/authentication/token?${params}`), { cache: "no-store" });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.token) {
     logFailure("token", res.status, data);
@@ -50,7 +51,7 @@ export async function sendCode(mobile: string) {
     flowType: "SMS",
     otpLength: String(CODE_LENGTH),
   });
-  const res = await fetch(`${API}/verification/v3/send?${params}`, {
+  const res = await fetch(externalUrl(`${API}/verification/v3/send?${params}`), {
     method: "POST",
     headers: { authToken: await authToken() },
     cache: "no-store",
@@ -85,7 +86,7 @@ export async function checkCode(verificationId: string, code: string): Promise<C
     code,
     flowType: "SMS",
   });
-  const res = await fetch(`${API}/verification/v3/validateOtp?${params}`, {
+  const res = await fetch(externalUrl(`${API}/verification/v3/validateOtp?${params}`), {
     headers: { authToken: await authToken() },
     cache: "no-store",
   });

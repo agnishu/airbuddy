@@ -1,0 +1,155 @@
+// Stand-in for the outside services the app calls (SMS codes, Google Maps, flight data, bot check),
+// used only by the end-to-end tests. The app sends these calls here when E2E_MOCK_URL is set
+// (see src/lib/externalUrl.ts): /<real host>/<real path>.
+//
+// Run on its own: node --experimental-strip-types e2e/mock-server.ts
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { FLIGHTS, OTP_CODE, PLACES } from "./fixtures.ts";
+
+const PORT = Number(process.env.MOCK_PORT ?? 4010);
+
+// VerifyNow: which number each code was sent to.
+const sent = new Map<string, string>();
+let nextVerification = 1000;
+
+function json(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage) {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  try {
+    return JSON.parse(raw || "{}");
+  } catch {
+    return {};
+  }
+}
+
+/** AeroDataBox's shape: times as "2026-12-02 04:30Z". */
+function aeroEnd(iata: string, isoTime: string, terminal?: string) {
+  const airports: Record<string, { name: string; city: string; country: string; lat: number; lon: number }> = {
+    BLR: { name: "Bengaluru Kempegowda", city: "Bengaluru", country: "IN", lat: 13.1986, lon: 77.7066 },
+    DEL: { name: "Delhi Indira Gandhi", city: "Delhi", country: "IN", lat: 28.5562, lon: 77.1 },
+    BOM: { name: "Mumbai Chhatrapati Shivaji", city: "Mumbai", country: "IN", lat: 19.0896, lon: 72.8656 },
+    LHR: { name: "London Heathrow", city: "London", country: "GB", lat: 51.47, lon: -0.4543 },
+  };
+  const a = airports[iata];
+  return {
+    airport: { iata, name: a.name, shortName: a.name.split(" ").slice(1).join(" ") || a.name, municipalityName: a.city, countryCode: a.country, location: { lat: a.lat, lon: a.lon } },
+    scheduledTime: { utc: isoTime.replace("T", " ").replace(/:00\.000Z$/, "Z") },
+    ...(terminal ? { terminal } : {}),
+  };
+}
+
+function flightsFor(number: string, date: string) {
+  const flight = FLIGHTS[number.replace(/\s/g, "").toUpperCase()];
+  if (!flight) return null;
+  return flight.legs.map((leg) => ({
+    number: flight.display,
+    status: "Expected",
+    airline: { name: flight.airline },
+    departure: aeroEnd(leg.from, new Date(`${date}T${leg.departs}:00+05:30`).toISOString(), leg.terminal),
+    arrival: aeroEnd(leg.to, new Date(new Date(`${date}T${leg.departs}:00+05:30`).getTime() + leg.minutes * 60_000).toISOString()),
+  }));
+}
+
+function placeComponents(p: (typeof PLACES)[number]) {
+  return [
+    { longText: p.area, types: ["sublocality_level_1", "sublocality"] },
+    ...(p.neighbourhood ? [{ longText: p.neighbourhood, types: ["neighborhood"] }] : []),
+    { longText: p.city, types: ["locality"] },
+  ];
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  const [, host, ...rest] = url.pathname.split("/");
+  const path = "/" + rest.join("/");
+  const q = url.searchParams;
+
+  // --- Message Central VerifyNow (SMS login codes) ---
+  if (host === "cpaas.messagecentral.com") {
+    if (path === "/auth/v1/authentication/token") return json(res, 200, { responseCode: 200, token: "mock-token" });
+    if (path === "/verification/v3/send") {
+      const id = String(nextVerification++);
+      sent.set(id, q.get("mobileNumber") ?? "");
+      return json(res, 200, { responseCode: 200, data: { verificationId: id, mobileNumber: q.get("mobileNumber") } });
+    }
+    if (path === "/verification/v3/validateOtp") {
+      const mobile = sent.get(q.get("verificationId") ?? "");
+      if (mobile && q.get("code") === OTP_CODE) {
+        return json(res, 200, { responseCode: 200, data: { verificationStatus: "VERIFICATION_COMPLETED", mobileNumber: mobile } });
+      }
+      return json(res, 400, { responseCode: 702, data: { responseCode: "702", verificationStatus: "VERIFICATION_FAILED" } });
+    }
+  }
+
+  // --- Cloudflare Turnstile (bot check) ---
+  if (host === "challenges.cloudflare.com") return json(res, 200, { success: true });
+
+  // --- AeroDataBox (flight lookup) ---
+  if (host === "aerodatabox.p.rapidapi.com") {
+    const m = path.match(/^\/flights\/number\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/);
+    if (m) {
+      const number = decodeURIComponent(m[1]).toUpperCase();
+      if (number === "6E999") return json(res, 429, { message: "Too many requests" });
+      const flights = flightsFor(number, m[2]);
+      if (!flights) {
+        res.writeHead(204);
+        return res.end();
+      }
+      return json(res, 200, flights);
+    }
+  }
+
+  // --- Google Places API (new): address search ---
+  if (host === "places.googleapis.com") {
+    if (path === "/v1/places:autocomplete") {
+      const { input = "" } = await readBody(req);
+      const words = String(input).toLowerCase();
+      const found = PLACES.filter((p) => `${p.main} ${p.secondary}`.toLowerCase().includes(words));
+      return json(res, 200, {
+        suggestions: found.map((p) => ({
+          placePrediction: { placeId: p.id, text: { text: `${p.main}, ${p.secondary}` }, structuredFormat: { mainText: { text: p.main }, secondaryText: { text: p.secondary } } },
+        })),
+      });
+    }
+    if (path === "/v1/places:searchText") return json(res, 200, { places: [{ location: { latitude: 13.1986, longitude: 77.7066 } }] });
+    const detail = path.match(/^\/v1\/places\/(.+)$/);
+    if (detail) {
+      const p = PLACES.find((x) => x.id === decodeURIComponent(detail[1]));
+      if (!p) return json(res, 404, { error: { status: "NOT_FOUND", message: "Place not found" } });
+      return json(res, 200, {
+        formattedAddress: `${p.main}, ${p.secondary}`,
+        location: { latitude: p.lat, longitude: p.lng },
+        addressComponents: placeComponents(p),
+      });
+    }
+  }
+
+  // --- Google Geocoding API: current location to address ---
+  if (host === "maps.googleapis.com" && path === "/maps/api/geocode/json") {
+    const [lat, lng] = (q.get("latlng") ?? "0,0").split(",").map(Number);
+    const nearest = [...PLACES].sort((a, b) => Math.hypot(a.lat - lat, a.lng - lng) - Math.hypot(b.lat - lat, b.lng - lng))[0];
+    return json(res, 200, {
+      status: "OK",
+      results: [
+        {
+          formatted_address: `${nearest.main}, ${nearest.secondary}`,
+          address_components: placeComponents(nearest).map((c) => ({ long_name: c.longText, types: c.types })),
+        },
+      ],
+    });
+  }
+
+  // --- OpenStreetMap: only used when Google has no answer ---
+  if (host === "nominatim.openstreetmap.org") return json(res, 200, {});
+
+  // Anything else is a call the tests didn't expect: fail loudly so it gets noticed.
+  console.error(`[mock] unexpected ${req.method} ${url.pathname}${url.search}`);
+  json(res, 404, { error: `mock server has no stand-in for ${host}${path}` });
+});
+
+server.listen(PORT, "127.0.0.1", () => console.log(`[mock] outside services stand-in on http://127.0.0.1:${PORT}`));
