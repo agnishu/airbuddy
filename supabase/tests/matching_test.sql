@@ -48,6 +48,7 @@ select pg_temp.check((select array_agg(first_name) from find_matches('10000000-0
 select pg_temp.check((select not boarding_pass_verified from find_matches('10000000-0000-0000-0000-00000000000a')), 'unverified by default');
 update trips set boarding_pass_verified_at = now() where id = '10000000-0000-0000-0000-00000000000b';
 select pg_temp.check((select boarding_pass_verified from find_matches('10000000-0000-0000-0000-00000000000a')), 'matches show a verified boarding pass');
+select pg_temp.check((select seats || '/' || bags from find_matches('10000000-0000-0000-0000-00000000000a')) = '1/1', 'matches show people and bags');
 select pg_temp.check((select distance_band from find_matches('10000000-0000-0000-0000-00000000000a')) = '1 to 2 km',
   'distance shown as a band, not an address');
 select pg_temp.check((select minutes_apart from find_matches('10000000-0000-0000-0000-00000000000a')) = 40,
