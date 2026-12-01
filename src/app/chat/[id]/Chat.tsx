@@ -25,7 +25,14 @@ export type Message = {
   created_at: string;
 };
 
-const QUICK_REPLIES = ["Sounds good!", "I'm at the pickup point", "Running 10 min late", "Where exactly are you?"];
+const PLANNING_REPLIES = ["Hi! Happy to share.", "Where should we meet?", "What time works for you?", "Sounds good!"];
+const RIDE_DAY_REPLIES = ["I'm at the pickup point", "Running 10 min late", "Where exactly are you?", "Sounds good!"];
+/** Within this long of the ride, quick replies switch to on-the-day ones. */
+const RIDE_DAY_MS = 3 * 3_600_000;
+
+function shortTime(iso: string) {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
 
 function toLocalInput(iso: string) {
   const d = new Date(iso);
@@ -65,6 +72,9 @@ export function Chat({
   const [booker, setBooker] = useState<Plan["booker"]>("proposer");
   const [drops, setDrops] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
+  // Read once on load; quick replies don't need to change while the chat is open.
+  const [rideDay] = useState(() => new Date(defaultTime).getTime() - Date.now() < RIDE_DAY_MS);
+  const quickReplies = rideDay ? RIDE_DAY_REPLIES : PLANNING_REPLIES;
 
   // New messages and plan updates arrive live.
   useEffect(() => {
@@ -161,8 +171,11 @@ export function Chat({
             );
           }
           return (
-            <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-              <p className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-sky-700 text-white" : "bg-white shadow-sm"}`}>{m.body}</p>
+            <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+              <p className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${mine ? "bg-sky-700 text-white" : "bg-white shadow-sm"}`}>{m.body}</p>
+              <time dateTime={m.created_at} className="mt-0.5 px-1 text-[11px] text-slate-400" suppressHydrationWarning>
+                {shortTime(m.created_at)}
+              </time>
             </div>
           );
         })}
@@ -221,25 +234,31 @@ export function Chat({
           </div>
         ))}
 
-      <div className="flex gap-2 overflow-x-auto px-4 pb-2">
-        {QUICK_REPLIES.map((q) => (
-          <button key={q} onClick={() => send(q)} className="shrink-0 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs">
-            {q}
+      {/* Quick replies and the message box stay together at the bottom of the screen. */}
+      <div className="sticky bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
+        <div className="flex gap-2 overflow-x-auto px-4 pt-2">
+          {quickReplies.map((q) => (
+            <button key={q} onClick={() => send(q)} className="shrink-0 rounded-full border border-slate-300 bg-white px-3.5 py-2 text-sm hover:bg-slate-50">
+              {q}
+            </button>
+          ))}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(text);
+          }}
+          className="flex gap-2 px-4 py-3"
+        >
+          <label htmlFor="message" className="sr-only">
+            Message {partnerName}
+          </label>
+          <input id="message" className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder={`Message ${partnerName}`} maxLength={1000} />
+          <button className="btn-primary" disabled={!text.trim()}>
+            Send
           </button>
-        ))}
+        </form>
       </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(text);
-        }}
-        className="sticky bottom-0 flex gap-2 border-t border-slate-200 bg-white px-4 py-3"
-      >
-        <input className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder="Message" maxLength={1000} />
-        <button className="btn-primary" disabled={!text.trim()}>
-          Send
-        </button>
-      </form>
     </div>
   );
 }

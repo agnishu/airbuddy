@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { notFound } from "next/navigation";
 import { Header } from "@/components/Header";
+import { LocalTime } from "@/components/LocalTime";
 import { requireUser } from "@/lib/supabase/server";
 import type { RequestStatus } from "@/lib/types";
 import { Booking } from "./Booking";
@@ -34,6 +35,11 @@ type BookingDetails = {
   plan: Plan | null;
 };
 
+/** True once this moment is in the past. */
+function hasPassed(iso: string) {
+  return Date.now() > new Date(iso).getTime();
+}
+
 export default async function ChatPage({ params, searchParams }: PageProps<"/chat/[id]">) {
   const { id } = await params;
   const { report } = await searchParams;
@@ -51,6 +57,8 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
     details.status === "confirmed"
       ? await supabase.rpc("booking_details", { p_request_id: id }).single<BookingDetails>()
       : { data: null };
+
+  const rideTimePassed = hasPassed(booking?.plan?.time ?? details.my_ride_time);
 
   return (
     <>
@@ -94,9 +102,15 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
 
         {details.status === "confirmed" && (
           <div className="space-y-3 px-4 pt-4">
-            <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
-              Ride confirmed. Meet at the agreed pickup point, and tap Safety at the top to share your trip with someone you trust.
-            </p>
+            <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+              <p className="font-semibold">Ride confirmed</p>
+              {booking?.plan ? (
+                <p className="mt-0.5">
+                  Pickup at {booking.plan.pickup}, <LocalTime iso={booking.plan.time} />
+                </p>
+              ) : null}
+              <p className="mt-1 text-xs text-emerald-800">Tap Safety at the top to share your trip with someone you trust.</p>
+            </div>
             {booking && (
               <Booking
                 requestId={id}
@@ -122,7 +136,10 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
                 olaToken={process.env.NEXT_PUBLIC_OLA_XAPP_TOKEN}
               />
             )}
-            <Donation requestId={id} upiId={process.env.NEXT_PUBLIC_UPI_ID} />
+            {/* Ask once the cab is booked or the ride time has passed, after Airbuddy has helped. */}
+            {booking && (booking.booking_link || booking.driver_details || rideTimePassed) && (
+              <Donation requestId={id} upiId={process.env.NEXT_PUBLIC_UPI_ID} />
+            )}
           </div>
         )}
 
