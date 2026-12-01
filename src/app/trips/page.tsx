@@ -17,15 +17,15 @@ function listCutoff() {
 type RequestRow = { from_trip_id: string; to_trip_id: string; from_user_id: string; status: string; expires_at: string };
 
 /** Where each trip stands: confirmed, chatting, a request waiting, matches to ask, or still searching. */
-function tripStatus(t: Trip, matchCount: number, requests: RequestRow[], userId: string): { kind: TripStatusKind; label: string } {
-  if (t.status === "matched") return { kind: "confirmed", label: "Ride confirmed" };
+function tripStatus(t: Trip, matchCount: number, requests: RequestRow[], userId: string): { kind: TripStatusKind; label: string; action: string } {
+  if (t.status === "matched") return { kind: "confirmed", label: "Ride confirmed", action: "View plan" };
   const mine = requests.filter((r) => r.from_trip_id === t.id || r.to_trip_id === t.id);
-  if (mine.some((r) => r.status === "accepted")) return { kind: "chatting", label: "Chat open" };
+  if (mine.some((r) => r.status === "accepted")) return { kind: "chatting", label: "Chat open", action: "Open chat" };
   const live = (r: RequestRow) => r.status === "pending" && new Date(r.expires_at).getTime() > Date.now();
-  if (mine.some((r) => live(r) && r.from_user_id !== userId)) return { kind: "request", label: "Someone wants to share" };
-  if (mine.some((r) => live(r) && r.from_user_id === userId)) return { kind: "request", label: "Waiting for reply" };
-  if (matchCount > 0) return { kind: "matches", label: `${matchCount} ${matchCount === 1 ? "match" : "matches"} available` };
-  return { kind: "searching", label: "Searching" };
+  if (mine.some((r) => live(r) && r.from_user_id !== userId)) return { kind: "request", label: "Someone wants to share", action: "Reply" };
+  if (mine.some((r) => live(r) && r.from_user_id === userId)) return { kind: "request", label: "Waiting for reply", action: "View trip" };
+  if (matchCount > 0) return { kind: "matches", label: `${matchCount} ${matchCount === 1 ? "match" : "matches"} available`, action: matchCount === 1 ? "View match" : "View matches" };
+  return { kind: "searching", label: "Searching", action: "View trip" };
 }
 
 export default async function TripsPage() {
@@ -68,21 +68,39 @@ export default async function TripsPage() {
             <p className="mt-1 text-sm text-slate-600">Add your flight to find someone to share the cab with.</p>
           </div>
         )}
-        {trips.map((t) => (
-          <Link key={t.id} href={`/trips/${t.id}`} className="card block hover:border-sky-300">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-semibold">
-                {t.direction === "to_airport" ? `${t.area} → ${t.airport_iata}` : `${t.airport_iata} → ${t.area}`}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-slate-600">
-              {t.flight_number} · {t.direction === "to_airport" ? "leave" : "pickup"} <LocalTime iso={t.ride_time} />
-            </p>
-            <div className="mt-2">
-              <TripStatus {...tripStatus(t, counts.get(t.id) ?? 0, requests, user.id)} />
-            </div>
-          </Link>
-        ))}
+        {trips.map((t) => {
+          const status = tripStatus(t, counts.get(t.id) ?? 0, requests, user.id);
+          return (
+            <Link
+              key={t.id}
+              href={`/trips/${t.id}`}
+              className="card group block shadow-sm transition hover:border-sky-300 hover:shadow-md active:scale-[0.99] active:bg-slate-50"
+            >
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">
+                    {t.direction === "to_airport" ? `${t.area} → ${t.airport_iata}` : `${t.airport_iata} → ${t.area}`}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {t.flight_number} · {t.direction === "to_airport" ? "leave" : "pickup"} <LocalTime iso={t.ride_time} />
+                  </p>
+                </div>
+                <span
+                  aria-hidden
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700 transition group-hover:bg-sky-100 group-hover:translate-x-0.5"
+                >
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </span>
+              </div>
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <TripStatus kind={status.kind} label={status.label} />
+                <span className="shrink-0 text-sm font-semibold text-sky-700">{status.action}</span>
+              </div>
+            </Link>
+          );
+        })}
         <Link href="/trips/new" className="btn-primary w-full">
           Add a trip
         </Link>
