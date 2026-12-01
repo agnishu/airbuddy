@@ -4,6 +4,7 @@ import { Header } from "@/components/Header";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { LocalTime } from "@/components/LocalTime";
 import { NotificationsPrompt } from "@/components/Notifications";
+import { TripStatus, type TripStatusKind } from "@/components/TripStatus";
 import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { requireUser } from "@/lib/supabase/server";
 import type { Trip } from "@/lib/types";
@@ -13,7 +14,19 @@ function listCutoff() {
   return new Date(Date.now() - 6 * 3_600_000).toISOString();
 }
 
-const statusLabel = { open: "Looking for a match", matched: "Ride confirmed", cancelled: "Cancelled" };
+type RequestRow = { from_trip_id: string; to_trip_id: string; from_user_id: string; status: string; expires_at: string };
+
+/** Where each trip stands: confirmed, chatting, a request waiting, matches to ask, or still searching. */
+function tripStatus(t: Trip, matchCount: number, requests: RequestRow[], userId: string): { kind: TripStatusKind; label: string } {
+  if (t.status === "matched") return { kind: "confirmed", label: "Ride confirmed" };
+  const mine = requests.filter((r) => r.from_trip_id === t.id || r.to_trip_id === t.id);
+  if (mine.some((r) => r.status === "accepted")) return { kind: "chatting", label: "Chat open" };
+  const live = (r: RequestRow) => r.status === "pending" && new Date(r.expires_at).getTime() > Date.now();
+  if (mine.some((r) => live(r) && r.from_user_id !== userId)) return { kind: "request", label: "Someone wants to share" };
+  if (mine.some((r) => live(r) && r.from_user_id === userId)) return { kind: "request", label: "Waiting for reply" };
+  if (matchCount > 0) return { kind: "matches", label: `${matchCount} ${matchCount === 1 ? "match" : "matches"} available` };
+  return { kind: "searching", label: "Searching" };
+}
 
 export default async function TripsPage() {
   const { supabase, user } = await requireUser();
@@ -29,6 +42,19 @@ export default async function TripsPage() {
   ]);
   if (!isProfileComplete(profile)) redirect("/profile?next=/trips");
   const trips = (data ?? []) as Trip[];
+  const openIds = trips.filter((t) => t.status === "open").map((t) => t.id);
+  // Match counts and requests for the open trips, all at once.
+  const [matchCounts, { data: requestRows }] = await Promise.all([
+    Promise.all(openIds.map(async (id) => [id, (await supabase.rpc("find_matches", { p_trip_id: id })).data?.length ?? 0] as const)),
+    trips.length
+      ? supabase
+          .from("match_requests")
+          .select("from_trip_id, to_trip_id, from_user_id, status, expires_at")
+          .or(trips.map((t) => `from_trip_id.eq.${t.id},to_trip_id.eq.${t.id}`).join(","))
+      : Promise.resolve({ data: [] }),
+  ]);
+  const counts = new Map(matchCounts);
+  const requests = (requestRows ?? []) as RequestRow[];
 
   return (
     <>
@@ -48,11 +74,13 @@ export default async function TripsPage() {
               <span className="font-semibold">
                 {t.direction === "to_airport" ? `${t.area} → ${t.airport_iata}` : `${t.airport_iata} → ${t.area}`}
               </span>
-              <span className={t.status === "matched" ? "text-emerald-700" : "text-slate-500"}>{statusLabel[t.status]}</span>
             </div>
             <p className="mt-1 text-sm text-slate-600">
               {t.flight_number} · {t.direction === "to_airport" ? "leave" : "pickup"} <LocalTime iso={t.ride_time} />
             </p>
+            <div className="mt-2">
+              <TripStatus {...tripStatus(t, counts.get(t.id) ?? 0, requests, user.id)} />
+            </div>
           </Link>
         ))}
         <Link href="/trips/new" className="btn-primary w-full">

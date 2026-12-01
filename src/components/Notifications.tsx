@@ -80,7 +80,7 @@ export function NotificationsPrompt() {
       <div className="card space-y-1 text-sm">
         <p className="font-semibold">Get told when someone wants to share your ride</p>
         <p className="text-slate-600">
-          On iPhone, add Airbuddy to your Home Screen first: tap the Share button <span aria-hidden>⎋</span> in Safari, then
+          On iPhone, add Airbuddy to your Home Screen first: tap the Share button in your browser (Safari or Chrome), then
           &ldquo;Add to Home Screen&rdquo;. Open Airbuddy from there and turn on notifications.
         </p>
       </div>
