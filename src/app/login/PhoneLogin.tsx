@@ -112,10 +112,15 @@ export function PhoneLogin({ next, siteKey }: { next: string; siteKey?: string }
               maxLength={8}
               required
               autoFocus
+              onChange={(e) => {
+                // Log in as soon as the 6-digit code is complete (typed or filled in from the SMS).
+                const digits = e.target.value.replace(/\D/g, "");
+                if (digits.length === 6 && !pending) e.target.form?.requestSubmit();
+              }}
             />
           </div>
           <button className="btn-primary w-full" disabled={pending}>
-            {pending ? "Checking…" : "Log in"}
+            {pending ? "Checking…" : "Continue"}
           </button>
           <button
             type="button"

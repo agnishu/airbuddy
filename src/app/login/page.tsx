@@ -6,9 +6,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const safeNext = typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/trips";
   return (
     <main className="flex flex-1 flex-col justify-center px-6 py-10">
-      <h1 className="text-3xl font-bold">Log in to Airbuddy</h1>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icon.svg" alt="" className="h-12 w-12" />
+      <h1 className="mt-5 text-3xl font-bold">Welcome to Airbuddy</h1>
       <p className="mt-3 text-slate-600">
-        Enter your mobile number and we&apos;ll text you a code. Your number is never shown to other riders.
+        New or returning, just enter your mobile number and we&apos;ll text you a code. Your number is never shown to other riders.
       </p>
       {error && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">Login didn&apos;t finish. Please try again.</p>}
       <div className="mt-8">
