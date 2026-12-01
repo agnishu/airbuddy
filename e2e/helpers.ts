@@ -61,10 +61,14 @@ export async function logIn(page: Page, phone: string) {
 export async function setUpProfile(page: Page, { name, gender }: { name: string; gender: "Woman" | "Man" | "Non-binary or other" | "Prefer not to say" }) {
   await expect(page).toHaveURL(/\/profile/);
   // A file picked before the page has finished loading is ignored (as on a slow phone), so try again until it sticks.
+  // Only pick again if the app didn't react at all; an upload in progress is left to finish.
+  const reacted = page.getByText(/^(Uploading\.\.\.|Tap the photo to change it)$/);
   await expect(async () => {
+    if (await reacted.isVisible()) return;
     await page.locator("label", { hasText: "Choose a photo" }).locator("input[type=file]").setInputFiles("e2e/files/photo.png");
-    await expect(page.getByText("Tap the photo to change it")).toBeVisible({ timeout: 3000 });
+    await expect(reacted).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 20_000 });
+  await expect(page.getByText("Tap the photo to change it")).toBeVisible({ timeout: 20_000 });
   await page.getByLabel("Name").fill(name);
   await page.getByLabel(gender, { exact: true }).check();
   await page.getByLabel(/I.m 18 or older/).check();
@@ -105,7 +109,7 @@ export const test = base.extend<{ rider: (opts: NewRider) => Promise<Rider> }>({
 export async function chooseAddress(page: Page, search: string, suggestion: string) {
   await page.getByLabel(/Pickup address|Drop-off address/).fill(search);
   await page.getByRole("button", { name: new RegExp(suggestion) }).click();
-  await expect(page.getByRole("button", { name: "Change" })).toBeVisible();
+  await expect(page.getByRole("group", { name: /Pickup address|Drop-off address/ }).getByRole("button", { name: "Change" })).toBeVisible();
 }
 
 /** Adds a trip to the airport by flight number, the way most riders do, and waits for the trip page. */
