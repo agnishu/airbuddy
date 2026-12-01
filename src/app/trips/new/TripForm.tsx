@@ -5,6 +5,7 @@ import type { Flight } from "@/lib/flightParse";
 import { suggestedLeaveBy, type Direction } from "@/lib/rideTime";
 import { createTrip } from "../actions";
 import { AddressInput, type ChosenAddress } from "./AddressInput";
+import { AirportPicker } from "./AirportPicker";
 
 /** "2026-11-01T06:00" in the viewer's time zone, as a datetime-local input expects. */
 function toLocalInput(date: Date) {
@@ -86,6 +87,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     setError(null);
     if (!manual && flights && flights.length > 1 && !flight) return setError("Choose which route of the flight you're on.");
     if (!manual && !flight) return setError("Look up your flight first.");
+    if (manual && !manualAirport) return setError("Choose the airport from the list.");
     if (!address) return setError("Choose your address.");
     if (toAirport && !leaveBy) return setError("Choose when you want to leave.");
     if (flightDate < today) return setError("Pick today or a later date.");
@@ -242,19 +244,17 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
 
         {manual && (
           <div className="card space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="label" htmlFor="airport">
-                  Airport code
-                </label>
-                <input id="airport" className="field uppercase" placeholder="BLR" maxLength={3} value={manualAirport} onChange={(e) => setManualAirport(e.target.value)} required />
-              </div>
-              <div>
-                <label className="label" htmlFor="terminal">
-                  Terminal
-                </label>
-                <input id="terminal" className="field" placeholder="1" value={manualTerminal} onChange={(e) => setManualTerminal(e.target.value)} />
-              </div>
+            <div>
+              <label className="label" htmlFor="airport">
+                {toAirport ? "Departure airport" : "Arrival airport"}
+              </label>
+              <AirportPicker value={manualAirport} onChange={setManualAirport} />
+            </div>
+            <div>
+              <label className="label" htmlFor="terminal">
+                Terminal (if you know it)
+              </label>
+              <input id="terminal" className="field" placeholder="1" value={manualTerminal} onChange={(e) => setManualTerminal(e.target.value)} />
             </div>
             <div>
               <label className="label" htmlFor="ftime">
