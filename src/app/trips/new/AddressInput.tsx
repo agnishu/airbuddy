@@ -112,11 +112,18 @@ export function AddressInput({
 
   return (
     <div>
-      <label className="label" htmlFor="address">
-        {label}
-      </label>
+      {/* Once an address is chosen the search box is gone, so the label names the chosen card instead. */}
       {value ? (
-        <div className="card space-y-3">
+        <p className="label" id="address-label">
+          {label}
+        </p>
+      ) : (
+        <label className="label" htmlFor="address">
+          {label}
+        </label>
+      )}
+      {value ? (
+        <div className="card space-y-3" role="group" aria-labelledby="address-label">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-sm">{value.address}</p>
@@ -124,7 +131,7 @@ export function AddressInput({
             </div>
             <button
               type="button"
-              className="text-sm font-medium text-sky-700"
+              className="-my-2 shrink-0 px-2 py-2 text-sm font-medium text-sky-700"
               onClick={() => {
                 onChange(null);
                 setQuery("");
@@ -150,7 +157,7 @@ export function AddressInput({
                     key={a}
                     type="button"
                     onClick={() => onChange({ ...value, area: a })}
-                    className={`rounded-full border px-3 py-1 text-sm ${
+                    className={`rounded-full border px-3 py-1.5 text-sm ${
                       value.area === a ? "border-sky-700 bg-sky-50 font-medium text-sky-800" : "border-slate-300 text-slate-700"
                     }`}
                   >
@@ -192,7 +199,7 @@ export function AddressInput({
               ))}
             </ul>
           )}
-          <button type="button" onClick={locateMe} disabled={locating} className="text-sm font-medium text-sky-700">
+          <button type="button" onClick={locateMe} disabled={locating} className="py-2 text-sm font-medium text-sky-700">
             {locating ? "Finding you…" : "📍 Use my current location"}
           </button>
         </div>

@@ -9,7 +9,7 @@
 }
 
 @utility btn-primary {
-  @apply btn bg-sky-700 text-white hover:bg-sky-800;
+  @apply btn bg-sky-700 text-white hover:bg-sky-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:opacity-100;
 }
 
 @utility btn-secondary {

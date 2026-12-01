@@ -6,15 +6,16 @@ const subscribe = () => () => {};
 
 /** Formats a timestamp in the viewer's own time zone (the server only knows UTC). */
 export function LocalTime({ iso, withDate = true }: { iso: string; withDate?: boolean }) {
+  const options: Intl.DateTimeFormatOptions = {
+    ...(withDate ? { weekday: "short", day: "numeric", month: "short" } : {}),
+    hour: "numeric",
+    minute: "2-digit",
+  };
   const text = useSyncExternalStore(
     subscribe,
-    () =>
-      new Date(iso).toLocaleString(undefined, {
-        ...(withDate ? { weekday: "short", day: "numeric", month: "short" } : {}),
-        hour: "numeric",
-        minute: "2-digit",
-      }),
-    () => "",
+    () => new Date(iso).toLocaleString(undefined, options),
+    // The server guesses India time so the page doesn't jump; other time zones update after load.
+    () => new Date(iso).toLocaleString("en-IN", { ...options, timeZone: "Asia/Kolkata" }),
   );
   return <time dateTime={iso}>{text}</time>;
 }
