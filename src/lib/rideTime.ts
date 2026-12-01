@@ -24,3 +24,8 @@ export function kerbsideTime(arrival: Date, isInternational: boolean) {
 export function normalizeFlightNumber(input: string) {
   return input.replace(/[\s-]/g, "").toUpperCase();
 }
+
+/** True when the text is a complete-looking flight number such as 6E 2131 or AI505. */
+export function looksLikeFlightNumber(input: string) {
+  return /^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(normalizeFlightNumber(input)) && /\d{2,}[A-Z]?$/.test(normalizeFlightNumber(input));
+}

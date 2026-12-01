@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { Flight } from "@/lib/flightParse";
-import { suggestedLeaveBy, type Direction } from "@/lib/rideTime";
+import { looksLikeFlightNumber, normalizeFlightNumber, suggestedLeaveBy, type Direction } from "@/lib/rideTime";
 import { createTrip } from "../actions";
 import { AddressInput, type ChosenAddress } from "./AddressInput";
 import { AirportPicker } from "./AirportPicker";
@@ -59,7 +59,22 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     if (toAirport) setLeaveBy(toLocalInput(suggestedLeaveBy(new Date(iso))));
   }
 
+  const lookupKey = `${normalizeFlightNumber(flightNumber)}|${flightDate}|${direction}`;
+  const lastLookup = useRef("");
+  const canLookUp = !manual && !flights && !looking && looksLikeFlightNumber(flightNumber) && !!flightDate;
+
+  // Look the flight up on its own once the number looks complete, after a short pause in typing.
+  // Each key is tried once, so a typo doesn't burn through the rider's daily lookups.
+  useEffect(() => {
+    if (!canLookUp || lookupKey === lastLookup.current) return;
+    const timer = setTimeout(() => lookUp(), 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lookUp reads the same state as lookupKey
+  }, [canLookUp, lookupKey]);
+
   async function lookUp() {
+    if (lookupKey === lastLookup.current && flights) return;
+    lastLookup.current = lookupKey;
     setLooking(true);
     setLookupError(null);
     try {
@@ -86,7 +101,14 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     e.preventDefault();
     setError(null);
     if (!manual && flights && flights.length > 1 && !flight) return setError("Choose which route of the flight you're on.");
-    if (!manual && !flight) return setError("Look up your flight first.");
+    if (!manual && !flight) {
+      if (looksLikeFlightNumber(flightNumber) && !looking && !lookupError) lookUp();
+      return setError(
+        looking || looksLikeFlightNumber(flightNumber)
+          ? "We're still finding your flight. Try again in a moment, or enter the details by hand."
+          : "Enter your flight number, like 6E 2131.",
+      );
+    }
     if (manual && !manualAirport) return setError("Choose the airport from the list.");
     if (!address) return setError("Choose your address.");
     if (toAirport && !leaveBy) return setError("Choose when you want to leave.");
@@ -149,8 +171,9 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
             <input
               id="flight"
               className="field uppercase"
-              placeholder="6E123"
+              placeholder="6E 2131"
               value={flightNumber}
+              onBlur={() => canLookUp && lookupKey !== lastLookup.current && lookUp()}
               onChange={(e) => {
                 setFlightNumber(e.target.value);
                 resetFlight();
@@ -178,18 +201,28 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
           </div>
         </div>
 
-        {!manual && (
-          <button type="button" onClick={lookUp} disabled={!flightNumber || looking} className="btn-secondary w-full">
-            {looking ? "Looking up…" : "Look up flight"}
-          </button>
+        {!manual && !flight && !lookupError && (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <p className="text-slate-500" aria-live="polite">
+              {looking ? `Finding ${normalizeFlightNumber(flightNumber)}…` : flights ? "" : "We'll find your flight times for you."}
+            </p>
+            <button type="button" className="shrink-0 py-2 font-medium text-sky-700" onClick={() => setManual(true)}>
+              Enter by hand
+            </button>
+          </div>
         )}
 
         {lookupError && (
-          <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
-            {lookupError}{" "}
-            <button type="button" className="font-semibold underline" onClick={() => setManual(true)}>
-              Enter details by hand
-            </button>
+          <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            <p>{lookupError}</p>
+            <div className="flex gap-4">
+              <button type="button" className="py-1 font-semibold underline" onClick={() => setManual(true)}>
+                Enter details by hand
+              </button>
+              <button type="button" className="py-1 font-semibold underline" onClick={() => lookUp()}>
+                Try again
+              </button>
+            </div>
           </div>
         )}
 
@@ -244,6 +277,17 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
 
         {manual && (
           <div className="card space-y-3">
+            <button
+              type="button"
+              className="text-sm font-medium text-sky-700"
+              onClick={() => {
+                setManual(false);
+                setLookupError(null);
+                lastLookup.current = "";
+              }}
+            >
+              ← Find it by flight number instead
+            </button>
             <div>
               <label className="label" htmlFor="airport">
                 {toAirport ? "Departure airport" : "Arrival airport"}
@@ -283,44 +327,26 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
 
       <AddressInput label={toAirport ? "Pickup address" : "Drop-off address"} value={address} onChange={setAddress} />
 
-      {toAirport && (
+      {toAirport && (flight || (manual && manualTime)) && (
         <div>
           <label className="label" htmlFor="leave">
-            Leave by
+            Leave home at
           </label>
           <input id="leave" type="datetime-local" className="field" min={now ? `${now}0` : undefined} value={leaveBy} onChange={(e) => setLeaveBy(e.target.value)} required />
-          <p className="mt-1 text-xs text-slate-500">We suggest 2.5 hours before departure. You&apos;ll match riders leaving within an hour of this.</p>
+          <p className="mt-1 text-xs text-slate-500">We filled in 2.5 hours before departure. Change it if you like. You&apos;ll match riders leaving within an hour of this.</p>
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="label" htmlFor="seats">
-            Seats needed
-          </label>
-          <select id="seats" className="field" value={seats} onChange={(e) => setSeats(Number(e.target.value))}>
-            {[1, 2].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="bags">
-            Large bags
-          </label>
-          <select id="bags" className="field" value={bags} onChange={(e) => setBags(Number(e.target.value))}>
-            {[0, 1, 2, 3].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </div>
+      <div className="grid grid-cols-[auto_1fr] gap-4">
+        <Segmented label="Seats needed" options={[1, 2]} value={seats} onChange={setSeats} />
+        <Segmented label="Large bags" options={[0, 1, 2, 3]} value={bags} onChange={setBags} />
       </div>
 
       <label className="card flex items-start gap-3">
         <input type="checkbox" checked={sameGender} onChange={(e) => setSameGender(e.target.checked)} className="mt-0.5 h-5 w-5 accent-sky-700" />
         <span>
-          <span className="block font-medium">Same-gender riders only</span>
-          <span className="text-sm text-slate-500">Only match with riders of the same gender as you.</span>
+          <span className="block font-medium">Only match me with riders of my gender</span>
+          <span className="text-sm text-slate-500">On by default for women. You can change it for each trip.</span>
         </span>
       </label>
 
@@ -330,5 +356,27 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
         {saving ? "Saving…" : "Find ride buddies"}
       </button>
     </form>
+  );
+}
+
+/** A row of one-tap choices, used for seats and bags. */
+function Segmented({ label, options, value, onChange }: { label: string; options: number[]; value: number; onChange: (n: number) => void }) {
+  return (
+    <fieldset>
+      <legend className="label">{label}</legend>
+      <div className="flex gap-1 rounded-xl bg-slate-200 p-1">
+        {options.map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={value === n}
+            onClick={() => onChange(n)}
+            className={`min-w-11 flex-1 rounded-lg py-2.5 text-sm font-semibold ${value === n ? "bg-white shadow-sm" : "text-slate-600"}`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </fieldset>
   );
 }
