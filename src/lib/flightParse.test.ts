@@ -36,3 +36,19 @@ test("parses AeroDataBox flights and skips incomplete ones", () => {
   assert.equal(f.arrival.scheduledTime, "2026-11-01T07:00:00.000Z");
   assert.equal(f.isInternational, true);
 });
+
+test("through flights: one entry per leg, earliest first, duplicates dropped", () => {
+  const leg = (from: string, to: string, dep: string, arr: string) => ({
+    number: "AI 101",
+    airline: { name: "Air India" },
+    departure: { airport: { iata: from, countryCode: "IN" }, scheduledTime: { utc: dep } },
+    arrival: { airport: { iata: to, countryCode: to === "LHR" ? "GB" : "IN" }, scheduledTime: { utc: arr } },
+  });
+  const flights = parseFlights([
+    leg("DEL", "LHR", "2026-11-01 09:00Z", "2026-11-01 18:00Z"),
+    leg("BLR", "DEL", "2026-11-01 03:00Z", "2026-11-01 05:45Z"),
+    leg("BLR", "DEL", "2026-11-01 03:00Z", "2026-11-01 05:45Z"),
+  ]);
+  assert.deepEqual(flights.map((f) => `${f.departure.iata}-${f.arrival.iata}`), ["BLR-DEL", "DEL-LHR"]);
+  assert.equal(flights[1].isInternational, true);
+});
