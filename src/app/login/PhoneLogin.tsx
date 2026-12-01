@@ -90,7 +90,7 @@ export function PhoneLogin({ next, siteKey }: { next: string; siteKey?: string }
             We sent a 6-digit code to +91 {sentTo.slice(0, 5)} {sentTo.slice(5)}.{" "}
             <button
               type="button"
-              className="font-medium text-sky-700"
+              className="py-1 font-medium text-sky-700"
               onClick={() => {
                 setStep("phone");
                 setError(null);
@@ -124,7 +124,7 @@ export function PhoneLogin({ next, siteKey }: { next: string; siteKey?: string }
           </button>
           <button
             type="button"
-            className="w-full text-sm text-slate-600 disabled:opacity-50"
+            className="w-full py-2 text-sm text-slate-600 disabled:opacity-50"
             disabled={wait > 0 || pending}
             onClick={() => phoneForm.current?.requestSubmit()}
           >
