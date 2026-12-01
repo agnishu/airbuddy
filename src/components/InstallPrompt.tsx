@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
@@ -46,29 +47,95 @@ function subscribeInstall(onChange: () => void) {
   return () => window.removeEventListener("installready", onChange);
 }
 
+function rememberLater() {
+  try {
+    localStorage.setItem(KEY, String(Date.now()));
+  } catch {}
+}
+
+function useInstallEvent() {
+  return useSyncExternalStore(subscribeInstall, () => window.__installEvent ?? null, () => null);
+}
+
 /**
  * Asks phone users to add Airbuddy to their Home Screen. On iPhone this is the only way to get ride alerts.
  * Hidden when already opened from the Home Screen, and for 3 days after "Later".
  */
 export function InstallPrompt() {
   const target = useSyncExternalStore(noSubscribe, readTarget, () => null);
-  const installEvent = useSyncExternalStore(subscribeInstall, () => window.__installEvent ?? null, () => null);
   const [closed, setClosed] = useState(false);
   if (!target || closed) return null;
+  return (
+    <InstallSheet
+      target={target}
+      beforeSignIn={false}
+      onDone={() => setClosed(true)}
+      onLater={() => {
+        rememberLater();
+        setClosed(true);
+      }}
+    />
+  );
+}
 
-  function later() {
-    try {
-      localStorage.setItem(KEY, String(Date.now()));
-    } catch {}
-    setClosed(true);
-  }
+/**
+ * "Get started" on the landing page. On phones it first offers adding Airbuddy to the Home Screen,
+ * so riders sign in once, inside the app (an iPhone Home Screen app doesn't share Safari's sign-in).
+ */
+export function GetStartedButton({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+  const router = useRouter();
+  const [target, setTarget] = useState<Platform>(null);
+  const go = () => router.push(href);
+  return (
+    <>
+      <a
+        href={href}
+        className={className}
+        onClick={(e) => {
+          const t = readTarget();
+          if (!t) return;
+          e.preventDefault();
+          setTarget(t);
+        }}
+      >
+        {children}
+      </a>
+      {target && (
+        <InstallSheet
+          target={target}
+          beforeSignIn
+          onDone={() => setTarget(null)}
+          onLater={() => {
+            rememberLater();
+            setTarget(null);
+            go();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function InstallSheet({
+  target,
+  beforeSignIn,
+  onDone,
+  onLater,
+}: {
+  target: "ios" | "android";
+  beforeSignIn: boolean;
+  onDone: () => void;
+  onLater: () => void;
+}) {
+  const installEvent = useInstallEvent();
+  const oneTap = target === "android" && installEvent;
 
   async function install() {
     if (!installEvent) return;
     await installEvent.prompt();
     const { outcome } = await installEvent.userChoice;
     window.__installEvent = null;
-    if (outcome === "accepted") setClosed(true);
+    if (outcome === "accepted") onDone();
   }
 
   return (
@@ -78,13 +145,14 @@ export function InstallPrompt() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon-192.png" alt="" className="h-12 w-12 rounded-xl" />
           <h2 id="install-title" className="text-lg font-semibold">
-            Add Airbuddy to your Home Screen
+            {beforeSignIn ? "First, add Airbuddy to your Home Screen" : "Add Airbuddy to your Home Screen"}
           </h2>
         </div>
         <p className="text-sm text-slate-700">
           This is important: it&apos;s how you get an alert the moment someone wants to share your ride or messages you.
           {target === "ios" ? " On iPhone, alerts only work once Airbuddy is on your Home Screen." : ""} It also opens faster,
           like an app.
+          {beforeSignIn && target === "ios" ? " Do it now and you'll only need to sign in once, inside the app." : ""}
         </p>
 
         {target === "ios" ? (
@@ -96,9 +164,13 @@ export function InstallPrompt() {
               Scroll down and tap <span className="font-semibold">Add to Home Screen</span>, then{" "}
               <span className="font-semibold">Add</span>.
             </li>
-            <li>Open Airbuddy from your Home Screen, sign in once more, and turn on notifications.</li>
+            <li>
+              {beforeSignIn
+                ? "Open Airbuddy from your Home Screen and sign in there."
+                : "Open Airbuddy from your Home Screen, sign in once more, and turn on notifications."}
+            </li>
           </ol>
-        ) : installEvent ? null : (
+        ) : oneTap ? null : (
           <ol className="list-decimal space-y-2 pl-5 text-sm">
             <li>
               Tap the <span className="font-semibold">⋮</span> menu at the top right of Chrome.
@@ -106,18 +178,18 @@ export function InstallPrompt() {
             <li>
               Tap <span className="font-semibold">Add to Home screen</span> or <span className="font-semibold">Install app</span>.
             </li>
-            <li>Open Airbuddy from your Home Screen and turn on notifications.</li>
+            <li>{beforeSignIn ? "Open Airbuddy from your Home Screen and sign in there." : "Open Airbuddy from your Home Screen and turn on notifications."}</li>
           </ol>
         )}
 
         <div className="space-y-2">
-          {target === "android" && installEvent && (
+          {oneTap && (
             <button className="btn-primary w-full" onClick={() => install().catch(() => {})}>
               Add to Home Screen
             </button>
           )}
-          <button className={target === "android" && installEvent ? "w-full py-2 text-sm text-slate-500" : "btn-secondary w-full"} onClick={later}>
-            {target === "android" && installEvent ? "Later" : "Got it, I'll do it later"}
+          <button className={oneTap ? "w-full py-2 text-sm text-slate-500" : "btn-secondary w-full"} onClick={onLater}>
+            {beforeSignIn ? "Continue in the browser for now" : oneTap ? "Later" : "Got it, I'll do it later"}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { GetStartedButton } from "@/components/InstallPrompt";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient, currentUser } from "@/lib/supabase/server";
 
@@ -31,9 +32,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         </ul>
       </div>
       <div className="mt-10 space-y-3">
-        <Link href="/login" className="btn-primary w-full">
+        <GetStartedButton href="/login" className="btn-primary w-full">
           Get started
-        </Link>
+        </GetStartedButton>
         <p className="text-center text-xs text-slate-500">
           <Link href="/privacy" className="underline">
             Privacy
