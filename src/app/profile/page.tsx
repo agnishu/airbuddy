@@ -59,20 +59,32 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
             <input id="full_name" name="full_name" className="field" defaultValue={profile?.full_name ?? ""} required maxLength={80} />
             <p className="mt-1 text-sm text-slate-500">Other riders see only your first name.</p>
           </div>
-          <fieldset>
-            <legend className="label">Gender</legend>
-            <p className="mb-2 text-sm text-slate-500">
-              Used only for same-gender matching, which is on by default for women. Never shown to other riders.
-            </p>
-            <div className="space-y-2">
-              {genders.map((g) => (
-                <label key={g.value} className="card flex items-center gap-3 py-3">
-                  <input type="radio" name="gender" value={g.value} defaultChecked={profile?.gender === g.value} required className="h-5 w-5 accent-sky-700" />
-                  {g.label}
-                </label>
-              ))}
+          {profile?.gender ? (
+            <div>
+              <p className="label">Gender</p>
+              <p className="card py-3">{genders.find((g) => g.value === profile.gender)?.label ?? profile.gender}</p>
+              <p className="mt-1 text-sm text-slate-500">
+                Used only for same-gender matching and never shown to other riders. It can&apos;t be changed once set; contact us if
+                it&apos;s wrong.
+              </p>
             </div>
-          </fieldset>
+          ) : (
+            <fieldset>
+              <legend className="label">Gender</legend>
+              <p className="mb-2 text-sm text-slate-500">
+                Used only for same-gender matching, which is on by default for women. Never shown to other riders. Choose carefully:
+                it can&apos;t be changed later.
+              </p>
+              <div className="space-y-2">
+                {genders.map((g) => (
+                  <label key={g.value} className="card flex items-center gap-3 py-3">
+                    <input type="radio" name="gender" value={g.value} required className="h-5 w-5 accent-sky-700" />
+                    {g.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {!profile?.terms_accepted_at && (
             <label className="flex items-start gap-3 text-sm text-slate-700">
               <input type="checkbox" name="terms" required className="mt-0.5 h-5 w-5 shrink-0 accent-sky-700" />

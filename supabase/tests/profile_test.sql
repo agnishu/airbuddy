@@ -37,3 +37,21 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok: riders cannot write terms_accepted_at';
 end $$;
 reset role;
+
+-- Gender is set once, then locked for riders.
+insert into auth.users (id, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000f1', '{"full_name": "Gita Rao"}');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
+update profiles set gender = 'female' where id = auth.uid();
+select pg_temp.check((select gender from profiles where id = auth.uid()) = 'female', 'rider sets gender the first time');
+update profiles set gender = 'female', full_name = 'Gita R' where id = auth.uid();
+select pg_temp.check((select full_name from profiles where id = auth.uid()) = 'Gita R', 'saving the same gender with a new name works');
+do $$ begin
+  update profiles set gender = 'male' where id = auth.uid();
+  raise exception 'FAILED: rider changed gender';
+exception when check_violation then
+  raise notice 'ok: rider cannot change gender once set';
+end $$;
+reset role;
+update profiles set gender = 'male' where id = '00000000-0000-0000-0000-0000000000f1';
+select pg_temp.check((select gender from profiles where id = '00000000-0000-0000-0000-0000000000f1') = 'male', 'support can correct gender');
