@@ -27,7 +27,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const [flightNumber, setFlightNumber] = useState("");
   const [flightDate, setFlightDate] = useState(today);
   const [flights, setFlights] = useState<Flight[] | null>(null);
-  const [legIndex, setLegIndex] = useState(0);
+  const [legIndex, setLegIndex] = useState<number | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
   const [manual, setManual] = useState(false);
@@ -44,11 +44,12 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const [saving, startSaving] = useTransition();
 
   const toAirport = direction === "to_airport";
-  const flight = flights?.[legIndex];
+  const flight = legIndex === null ? undefined : flights?.[legIndex];
   const flightEnd = flight ? (toAirport ? flight.departure : flight.arrival) : null;
 
   function resetFlight() {
     setFlights(null);
+    setLegIndex(null);
     setLookupError(null);
     setLeaveBy("");
   }
@@ -66,9 +67,12 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
       if (!res.ok) throw new Error(data.error);
       if (data.flights.length === 0) throw new Error("No flight found with that number on that date.");
       setFlights(data.flights);
-      setLegIndex(0);
-      const first: Flight = data.flights[0];
-      applyFlightTime(toAirport ? first.departure.time : first.arrival.time);
+      // One leg: use it. Several (a through flight): the rider picks theirs.
+      if (data.flights.length === 1) {
+        setLegIndex(0);
+        const only: Flight = data.flights[0];
+        applyFlightTime(toAirport ? only.departure.time : only.arrival.time);
+      } else setLegIndex(null);
     } catch (e) {
       setFlights(null);
       setLookupError(e instanceof Error && e.message ? e.message : "Flight lookup failed.");
@@ -80,6 +84,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!manual && flights && flights.length > 1 && !flight) return setError("Choose which route of the flight you're on.");
     if (!manual && !flight) return setError("Look up your flight first.");
     if (!address) return setError("Choose your address.");
     if (toAirport && !leaveBy) return setError("Choose when you want to leave.");
@@ -187,27 +192,34 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
         )}
 
         {flights && flights.length > 1 && (
-          <div>
-            <label className="label" htmlFor="leg">
-              Which leg?
-            </label>
-            <select
-              id="leg"
-              className="field"
-              value={legIndex}
-              onChange={(e) => {
-                const i = Number(e.target.value);
-                setLegIndex(i);
-                applyFlightTime(toAirport ? flights[i].departure.time : flights[i].arrival.time);
-              }}
-            >
-              {flights.map((f, i) => (
-                <option key={i} value={i}>
-                  {f.departure.iata} → {f.arrival.iata}
-                </option>
-              ))}
-            </select>
-          </div>
+          <fieldset className="space-y-2">
+            <legend className="label">This flight number flies more than one route that day. Which one are you on?</legend>
+            {flights.map((f, i) => (
+              <label
+                key={i}
+                className={`card flex cursor-pointer items-start gap-3 py-3 text-sm ${legIndex === i ? "border-sky-500 ring-1 ring-sky-500" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name="leg"
+                  className="mt-0.5 h-5 w-5 accent-sky-700"
+                  checked={legIndex === i}
+                  onChange={() => {
+                    setLegIndex(i);
+                    applyFlightTime(toAirport ? f.departure.time : f.arrival.time);
+                  }}
+                />
+                <span>
+                  <span className="block font-semibold">
+                    {f.departure.city || f.departure.iata} ({f.departure.iata}) → {f.arrival.city || f.arrival.iata} ({f.arrival.iata})
+                  </span>
+                  <span className="block text-slate-600">
+                    Departs {formatTime(f.departure.time)} · lands {formatTime(f.arrival.time)}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
         )}
 
         {flight && flightEnd && (

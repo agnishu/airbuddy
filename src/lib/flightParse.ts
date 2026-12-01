@@ -59,9 +59,14 @@ function parseEnd(raw: RawEnd | undefined): FlightEnd | null {
   };
 }
 
+/**
+ * Every leg the flight number flies that day, earliest first. A through flight (BLR → DEL → LHR)
+ * gives one entry per leg; the same leg listed twice (codeshares, repeated records) appears once.
+ */
 export function parseFlights(payload: unknown): Flight[] {
   if (!Array.isArray(payload)) return [];
-  return payload.flatMap((raw) => {
+  const seen = new Set<string>();
+  const flights: Flight[] = payload.flatMap((raw) => {
     const departure = parseEnd(raw?.departure);
     const arrival = parseEnd(raw?.arrival);
     if (!departure || !arrival) return [];
@@ -76,4 +81,12 @@ export function parseFlights(payload: unknown): Flight[] {
       },
     ];
   });
+  return flights
+    .filter((f) => {
+      const key = `${f.departure.iata}-${f.arrival.iata}-${f.departure.scheduledTime}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.departure.scheduledTime.localeCompare(b.departure.scheduledTime));
 }
