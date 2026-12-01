@@ -125,6 +125,7 @@ export async function createTrip(input: NewTrip): Promise<{ error: string }> {
       airport_lng: airport?.lng ?? null,
       terminal,
       is_international: isInternational,
+      flight_source: input.legIndex === null ? "manual" : "lookup",
       flight_time: flightTime.toISOString(),
       ride_time: rideTime.toISOString(),
       address: input.address.trim().slice(0, 300),
