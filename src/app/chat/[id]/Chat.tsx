@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { friendlyError } from "@/lib/friendlyError";
 import { flushNotifications } from "@/lib/notifyClient";
 import { createClient } from "@/lib/supabase/client";
 
@@ -115,7 +116,7 @@ export function Chat({
       ...(fromAirport && drops.trim() ? { drops: drops.trim().slice(0, 300) } : {}),
     };
     const { error } = await supabase.rpc("propose_plan", { p_request_id: requestId, p_plan: plan });
-    if (error) return setError(error.message);
+    if (error) return setError(friendlyError(error.message));
     flushNotifications();
     setPlanOpen(false);
     router.refresh();
@@ -123,7 +124,7 @@ export function Chat({
 
   async function acceptPlan(messageId: string) {
     const { error } = await supabase.rpc("accept_plan", { p_message_id: messageId });
-    if (error) return setError(error.message);
+    if (error) return setError(friendlyError(error.message));
     flushNotifications();
     router.refresh();
   }

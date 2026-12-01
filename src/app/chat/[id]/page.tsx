@@ -7,6 +7,7 @@ import { Booking } from "./Booking";
 import { Chat, type Message, type Plan } from "./Chat";
 import { blockRider, cancelRide, reportRider } from "./actions";
 import { Donation } from "./Donation";
+import { SafetyMenu } from "./SafetyMenu";
 
 type Details = {
   status: RequestStatus;
@@ -53,7 +54,31 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
 
   return (
     <>
-      <Header title={details.partner_first_name} back={`/trips/${details.my_trip_id}`} />
+      <Header
+        title={details.partner_first_name}
+        back={`/trips/${details.my_trip_id}`}
+        right={
+          open ? (
+            <SafetyMenu
+              details={{
+                partnerName: details.partner_first_name,
+                partnerArea: details.partner_area,
+                toAirport: details.direction === "to_airport",
+                airport: booking?.airport_name ?? `${details.airport_iata} airport`,
+                pickup: booking?.plan?.pickup ?? null,
+                time: booking?.plan?.time ?? details.my_ride_time,
+                driver: booking?.driver_details ?? null,
+                link: booking?.booking_link ?? null,
+              }}
+              confirmed={details.status === "confirmed"}
+              startOpen={report === "1"}
+              cancelRide={cancelRide.bind(null, id)}
+              blockRider={blockRider.bind(null, id)}
+              reportRider={reportRider.bind(null, id)}
+            />
+          ) : undefined
+        }
+      />
       <main className="flex flex-1 flex-col">
         <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 text-sm">
           {details.partner_photo_url ? (
@@ -70,7 +95,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
         {details.status === "confirmed" && (
           <div className="space-y-3 px-4 pt-4">
             <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
-              Ride confirmed. Share your trip details with someone you trust, and meet at the agreed pickup point.
+              Ride confirmed. Meet at the agreed pickup point, and tap Safety at the top to share your trip with someone you trust.
             </p>
             {booking && (
               <Booking
@@ -115,24 +140,6 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
           <p className="m-4 rounded-xl bg-slate-100 p-3 text-sm text-slate-600">This chat is closed.</p>
         )}
 
-        {open && (
-          <details className="border-t border-slate-200 bg-white px-4 py-3 text-sm" open={report === "1"}>
-            <summary className="cursor-pointer text-slate-600">Cancel, block or report</summary>
-            <div className="mt-3 space-y-3">
-              <form action={cancelRide.bind(null, id)}>
-                <button className="btn-secondary w-full">{details.status === "confirmed" ? "Cancel this ride" : "Close this chat"}</button>
-              </form>
-              <form action={blockRider.bind(null, id)}>
-                <button className="btn-secondary w-full">Block {details.partner_first_name}</button>
-              </form>
-              <form action={reportRider.bind(null, id)} className="space-y-2">
-                <textarea name="reason" className="field" rows={3} placeholder="What happened?" maxLength={1000} required />
-                <button className="btn w-full bg-red-700 text-white">Report and block</button>
-              </form>
-              <p className="text-xs text-slate-500">In an emergency, call 112.</p>
-            </div>
-          </details>
-        )}
       </main>
     </>
   );

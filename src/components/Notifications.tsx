@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { removePushSubscription, savePushSubscription } from "@/app/notifications/actions";
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -70,48 +70,95 @@ function useNotifications() {
   return { state, turnOn, turnOff };
 }
 
-/** A card on the trips screens asking riders to turn notifications on. Hidden once they are on. */
+const noSubscribe = () => () => {};
+const DISMISS_KEY = "airbuddy-notify-card-dismissed-at";
+/** After "Not now", the card stays away this long. */
+const DISMISS_MS = 7 * 24 * 3_600_000;
+
+function recentlyDismissed() {
+  try {
+    return Date.now() - Number(localStorage.getItem(DISMISS_KEY) ?? 0) < DISMISS_MS;
+  } catch {
+    return false;
+  }
+}
+
+function isAndroid() {
+  return /Android/i.test(navigator.userAgent);
+}
+
+/**
+ * One card on Your trips asking riders to turn notifications on. Hidden once they are on, and for a
+ * week after "Not now".
+ */
 export function NotificationsPrompt() {
   const { state, turnOn } = useNotifications();
   const [busy, setBusy] = useState(false);
+  const dismissedBefore = useSyncExternalStore(noSubscribe, recentlyDismissed, () => true);
+  const [closed, setClosed] = useState(false);
+  if (dismissedBefore || closed) return null;
+
+  function notNow() {
+    try {
+      localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    } catch {}
+    setClosed(true);
+  }
+
+  const dismiss = (
+    <button type="button" className="px-1 py-2 text-sm font-medium text-slate-500" onClick={notNow}>
+      Not now
+    </button>
+  );
 
   if (state === "ios-install") {
     return (
-      <div className="card space-y-1 text-sm">
+      <div className="card space-y-2 text-sm">
         <p className="font-semibold">Get told when someone wants to share your ride</p>
         <p className="text-slate-600">
           On iPhone, add Airbuddy to your Home Screen first: tap the Share button in your browser (Safari or Chrome), then
           &ldquo;Add to Home Screen&rdquo;. Open Airbuddy from there and turn on notifications.
         </p>
+        {dismiss}
       </div>
     );
   }
   if (state === "blocked") {
     return (
-      <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
-        Notifications are blocked for Airbuddy, so you won&apos;t hear about ride requests. Allow them in your browser&apos;s site
-        settings.
-      </p>
+      <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="font-semibold">Notifications are blocked, so you won&apos;t hear about ride requests</p>
+        <p>
+          {isAndroid()
+            ? "To allow them in Chrome: tap the icon to the left of the web address, then Permissions, then Notifications, and choose Allow. Then reload this page."
+            : isIos()
+              ? "To allow them: open the iPhone Settings app, tap Notifications, find Airbuddy and turn on Allow Notifications."
+              : "Allow notifications for this site in your browser's site settings, then reload this page."}
+        </p>
+        {dismiss}
+      </div>
     );
   }
   if (state !== "off") return null;
   return (
-    <div className="card flex items-center gap-3 text-sm">
-      <p className="flex-1">
+    <div className="card space-y-3 text-sm">
+      <p>
         <span className="block font-semibold">Turn on notifications</span>
         <span className="text-slate-600">Hear straight away when someone wants to share your ride or messages you.</span>
       </p>
-      <button
-        className="btn-primary shrink-0 px-4 py-2 text-sm"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          await turnOn().catch(() => {});
-          setBusy(false);
-        }}
-      >
-        Turn on
-      </button>
+      <div className="flex items-center gap-3">
+        <button
+          className="btn-primary px-5 py-2 text-sm"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await turnOn().catch(() => {});
+            setBusy(false);
+          }}
+        >
+          Turn on
+        </button>
+        {dismiss}
+      </div>
     </div>
   );
 }
