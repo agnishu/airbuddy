@@ -26,6 +26,8 @@ export type Match = {
   ride_time: string;
   score: number;
   boarding_pass_verified: boolean;
+  seats: number;
+  bags: number;
 };
 
 export type RequestStatus = "pending" | "accepted" | "declined" | "expired" | "confirmed" | "cancelled";

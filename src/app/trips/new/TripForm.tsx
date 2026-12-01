@@ -337,9 +337,21 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
         </div>
       )}
 
-      <div className="grid grid-cols-[auto_1fr] gap-4">
-        <Segmented label="Seats needed" options={[1, 2]} value={seats} onChange={setSeats} />
-        <Segmented label="Large bags" options={[0, 1, 2, 3]} value={bags} onChange={setBags} />
+      <div className="space-y-4">
+        <Segmented
+          label="How many people are travelling?"
+          hint="Including you. Each person takes a seat in the cab."
+          options={[1, 2]}
+          value={seats}
+          onChange={setSeats}
+        />
+        <Segmented
+          label="How many check-in bags are you carrying?"
+          hint="Large suitcases that go in the boot. Cabin bags and backpacks don't count."
+          options={[0, 1, 2, 3]}
+          value={bags}
+          onChange={setBags}
+        />
       </div>
 
       <label className="card flex items-start gap-3">
@@ -360,10 +372,23 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
 }
 
 /** A row of one-tap choices, used for seats and bags. */
-function Segmented({ label, options, value, onChange }: { label: string; options: number[]; value: number; onChange: (n: number) => void }) {
+function Segmented({
+  label,
+  hint,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  options: number[];
+  value: number;
+  onChange: (n: number) => void;
+}) {
   return (
     <fieldset>
       <legend className="label">{label}</legend>
+      {hint && <p className="-mt-1 mb-2 text-xs text-slate-500">{hint}</p>}
       <div className="flex gap-1 rounded-xl bg-slate-200 p-1">
         {options.map((n) => (
           <button

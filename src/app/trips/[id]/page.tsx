@@ -5,6 +5,7 @@ import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
 import { ConfirmAction } from "@/components/ConfirmAction";
 import { airportLabel } from "@/lib/airportCity";
+import { partyLabel } from "@/lib/party";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
@@ -123,6 +124,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                             {m.area} · {m.distance_band}
                           </p>
                           <p className="text-slate-600">{timeGap(m.minutes_apart, toAirport)}</p>
+                          {m.seats != null && <p className="text-slate-600">{partyLabel(m.seats, m.bags)}</p>}
                         </>
                       ) : (
                         <p className="text-slate-600">wants to share a ride</p>
@@ -182,6 +184,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                         {timeGap(m.minutes_apart, toAirport)}
                         {m.same_terminal && m.terminal ? ` · same terminal` : ""}
                       </p>
+                      {m.seats != null && <p className="text-slate-600">{partyLabel(m.seats, m.bags)}</p>}
                     </div>
                     {!req && (
                       <form action={requestMatch.bind(null, id, m.trip_id)}>
