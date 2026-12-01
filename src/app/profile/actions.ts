@@ -17,13 +17,14 @@ export async function saveProfile(formData: FormData) {
   const gender = String(formData.get("gender") ?? "");
   const next = String(formData.get("next") ?? "/trips");
   const back = (error: string) => redirect(`/profile?error=${error}&next=${encodeURIComponent(next)}`);
-  if (!fullName || !GENDERS.includes(gender)) back("1");
-
-  const { data: current } = await supabase.from("profiles").select("photo_url, terms_accepted_at").eq("id", user.id).single();
+  const { data: current } = await supabase.from("profiles").select("photo_url, terms_accepted_at, gender").eq("id", user.id).single();
+  // Gender is chosen once and then locked (the database enforces this too).
+  const lockedGender = current?.gender ?? null;
+  if (!fullName || (!lockedGender && !GENDERS.includes(gender))) back("1");
   if (!current?.photo_url) back("photo");
   if (!current?.terms_accepted_at && formData.get("terms") !== "on") back("terms");
 
-  const { error } = await supabase.from("profiles").update({ full_name: fullName, gender }).eq("id", user.id);
+  const { error } = await supabase.from("profiles").update(lockedGender ? { full_name: fullName } : { full_name: fullName, gender }).eq("id", user.id);
   if (error) back("1");
   if (!current?.terms_accepted_at) {
     const { error: termsError } = await supabase.rpc("accept_terms");
