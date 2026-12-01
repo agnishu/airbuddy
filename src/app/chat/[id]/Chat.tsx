@@ -85,7 +85,10 @@ export function Chat({
     };
   }, [supabase, requestId, router]);
 
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), [messages.length]);
+  // Braces matter: newer browsers return a Promise from scrollIntoView, and React would call it as a clean-up.
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
 
   async function send(body: string) {
     const trimmed = body.trim();
