@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
-import { NotificationsPrompt } from "@/components/Notifications";
+import { ConfirmAction } from "@/components/ConfirmAction";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
@@ -18,11 +18,11 @@ type Request = {
   expires_at: string;
 };
 
-function Avatar({ src }: { src: string | null }) {
+function Avatar({ src, name }: { src: string | null; name?: string }) {
   return src ? (
-    <img src={src} alt="" className="h-12 w-12 rounded-full object-cover" referrerPolicy="no-referrer" />
+    <img src={src} alt={name ? `Photo of ${name}` : ""} className="h-12 w-12 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
   ) : (
-    <div className="h-12 w-12 rounded-full bg-slate-200" />
+    <div className="h-12 w-12 shrink-0 rounded-full bg-slate-200" aria-hidden />
   );
 }
 
@@ -38,7 +38,7 @@ function timeGap(minutes: number, toAirport: boolean) {
 
 export default async function TripPage({ params, searchParams }: PageProps<"/trips/[id]">) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
   const { supabase, user } = await requireUser();
 
   const { data: trip } = await supabase
@@ -64,6 +64,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const incoming = requests.filter((r) => r.from_user_id !== user.id && r.status === "pending");
   const chats = requests.filter((r) => r.status === "accepted" || r.status === "confirmed");
 
+  const pendingFromThem = new Set(incoming.map((r) => r.from_trip_id));
+  // Riders who already asked you appear once, in the requests section with Accept and Decline.
+  const listed = matches.filter((m) => !pendingFromThem.has(m.trip_id));
+  const windowStart = new Date(new Date(trip.ride_time).getTime() - 60 * 60_000).toISOString();
+  const windowEnd = new Date(new Date(trip.ride_time).getTime() + 60 * 60_000).toISOString();
+
   return (
     <>
       <Header title={toAirport ? `To ${trip.airport_iata}` : `From ${trip.airport_iata}`} back="/trips" />
@@ -81,11 +87,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           </p>
         </section>
 
-        {trip.status !== "cancelled" && <BoardingPass tripId={trip.id} verified={!!trip.boarding_pass_verified_at} />}
-
         {typeof error === "string" && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-
-        {trip.status === "open" && <NotificationsPrompt />}
+        {typeof notice === "string" && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
         {chats.length > 0 && (
           <section className="space-y-2">
@@ -101,16 +104,33 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
 
         {incoming.length > 0 && (
           <section className="space-y-2">
-            <h2 className="font-semibold">Requests to share with you</h2>
+            <h2 className="font-semibold">{incoming.length === 1 ? "Someone wants to share with you" : "Riders who want to share with you"}</h2>
             {incoming.map((r) => {
               const m = matches.find((x) => x.trip_id === r.from_trip_id);
               return (
-                <div key={r.id} className="card space-y-3">
-                  {m?.boarding_pass_verified && <VerifiedBadge small />}
-                  <p className="text-sm">
-                    <span className="font-semibold">{m?.first_name ?? "A rider"}</span>
-                    {m ? ` · ${m.area}, ${m.distance_band} · ${timeGap(m.minutes_apart, toAirport)}` : " wants to share a ride"}
-                  </p>
+                <div key={r.id} className="card space-y-3 border-amber-300">
+                  <div className="flex items-center gap-3">
+                    <Avatar src={m?.photo_url ?? null} name={m?.first_name} />
+                    <div className="min-w-0 flex-1 text-sm">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-semibold">{m?.first_name ?? "A rider"}</span>
+                        {m?.boarding_pass_verified && <VerifiedBadge small />}
+                      </p>
+                      {m ? (
+                        <>
+                          <p className="text-slate-600">
+                            {m.area} · {m.distance_band}
+                          </p>
+                          <p className="text-slate-600">{timeGap(m.minutes_apart, toAirport)}</p>
+                        </>
+                      ) : (
+                        <p className="text-slate-600">wants to share a ride</p>
+                      )}
+                      <p className="mt-1 text-xs text-slate-500">
+                        Reply by <LocalTime iso={r.expires_at} withDate={false} />
+                      </p>
+                    </div>
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <form action={respondToRequest.bind(null, id, r.id, false)}>
                       <button className="btn-secondary w-full">Decline</button>
@@ -128,51 +148,83 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         {trip.status === "open" && (
           <section className="space-y-2">
             <h2 className="font-semibold">
-              {matches.length === 0 ? "No matches yet" : `${matches.length} ${matches.length === 1 ? "match" : "matches"}`}
+              {listed.length === 0
+                ? incoming.length > 0
+                  ? "No other matches yet"
+                  : "No matches yet"
+                : `${listed.length} ${listed.length === 1 ? "match" : "matches"}`}
             </h2>
-            {matches.length === 0 && (
-              <p className="text-sm text-slate-600">
-                We&apos;ll keep looking for riders within 2 km and an hour of you. Check back closer to your trip.
-              </p>
+            {listed.length === 0 && (
+              <div className="card space-y-1 text-sm">
+                <p className="text-slate-700">
+                  We&apos;re looking for riders within 2 km {toAirport ? "leaving" : "ready for pickup"} between{" "}
+                  <LocalTime iso={windowStart} withDate={false} /> and <LocalTime iso={windowEnd} withDate={false} />.
+                </p>
+                <p className="text-slate-500">We&apos;ll notify you as soon as someone adds a matching trip. Most riders add theirs a day or two before flying.</p>
+              </div>
             )}
-            {matches.map((m) => {
+            {listed.map((m) => {
               const req = requestFor(m.trip_id);
-              const incomingReq = req && req.from_user_id !== user.id;
               return (
-                <div key={m.trip_id} className="card flex items-center gap-3">
-                  <Avatar src={m.photo_url} />
-                  <div className="min-w-0 flex-1 text-sm">
-                    <p className="font-semibold">{m.first_name}</p>
-                    {m.boarding_pass_verified && <VerifiedBadge small />}
-                    <p className="text-slate-600">
-                      {m.area} · {m.distance_band}
-                    </p>
-                    <p className="text-slate-600">
-                      {timeGap(m.minutes_apart, toAirport)}
-                      {m.same_terminal && m.terminal ? ` · same terminal` : ""}
-                    </p>
+                <div key={m.trip_id} className="card space-y-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar src={m.photo_url} name={m.first_name} />
+                    <div className="min-w-0 flex-1 text-sm">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-semibold">{m.first_name}</span>
+                        {m.boarding_pass_verified && <VerifiedBadge small />}
+                      </p>
+                      <p className="text-slate-600">
+                        {m.area} · {m.distance_band}
+                      </p>
+                      <p className="text-slate-600">
+                        {timeGap(m.minutes_apart, toAirport)}
+                        {m.same_terminal && m.terminal ? ` · same terminal` : ""}
+                      </p>
+                    </div>
+                    {!req && (
+                      <form action={requestMatch.bind(null, id, m.trip_id)}>
+                        <button className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800">Ask to share</button>
+                      </form>
+                    )}
                   </div>
-                  {!req ? (
-                    <form action={requestMatch.bind(null, id, m.trip_id)}>
-                      <button className="rounded-xl bg-sky-700 px-3 py-2 text-sm font-semibold text-white">Ask to share</button>
-                    </form>
-                  ) : (
-                    <span className="text-xs text-slate-500">
-                      {incomingReq && req.status === "pending" ? "Wants to share" : req.status === "pending" ? "Requested" : req.status}
-                    </span>
-                  )}
+                  {req && <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} />}
                 </div>
               );
             })}
           </section>
         )}
 
+        {trip.status !== "cancelled" && <BoardingPass tripId={trip.id} verified={!!trip.boarding_pass_verified_at} />}
+
         {trip.status === "open" && (
-          <form action={cancelTrip.bind(null, id)}>
-            <button className="w-full py-2 text-sm text-red-700">Cancel this trip</button>
-          </form>
+          <ConfirmAction
+            action={cancelTrip.bind(null, id)}
+            label="Cancel this trip"
+            question={`Cancel your trip ${toAirport ? "to" : "from"} ${trip.airport_iata}? Anyone you've asked won't be able to reply.`}
+            confirmLabel="Cancel trip"
+            keepLabel="Keep trip"
+          />
         )}
       </main>
     </>
   );
+}
+
+/** Where your request to a match stands, in words. */
+function RequestState({ status, expiresAt, name, chatId }: { status: RequestStatus; expiresAt: string; name: string; chatId: string }) {
+  if (status === "pending")
+    return (
+      <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">
+        Request sent. {name} has until <LocalTime iso={expiresAt} withDate={false} /> to reply, and we&apos;ll notify you.
+      </p>
+    );
+  if (status === "accepted" || status === "confirmed")
+    return (
+      <Link href={`/chat/${chatId}`} className="block rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+        {status === "confirmed" ? "Ride confirmed: view plan →" : `${name} accepted. Open chat →`}
+      </Link>
+    );
+  if (status === "expired") return <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{name} didn&apos;t reply in time.</p>;
+  return <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{name} isn&apos;t available for this ride.</p>;
 }

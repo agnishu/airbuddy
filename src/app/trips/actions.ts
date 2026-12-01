@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { deliverPending } from "@/lib/push";
 import { redirect } from "next/navigation";
+import { friendlyError } from "@/lib/friendlyError";
 import { FlightLookupError, lookupFlight } from "@/lib/flights";
 import { findAirport, placeDetails, PlacesError, reverseGeocode } from "@/lib/places";
 import { kerbsideTime, normalizeFlightNumber, type Direction } from "@/lib/rideTime";
@@ -151,7 +152,7 @@ export async function cancelTrip(tripId: string) {
 export async function requestMatch(fromTripId: string, toTripId: string) {
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("request_match", { p_from_trip_id: fromTripId, p_to_trip_id: toTripId });
-  if (error) redirect(`/trips/${fromTripId}?error=${encodeURIComponent(error.message)}`);
+  if (error) redirect(`/trips/${fromTripId}?error=${encodeURIComponent(friendlyError(error.message))}`);
   after(deliverPending);
   revalidatePath(`/trips/${fromTripId}`);
 }
@@ -159,7 +160,7 @@ export async function requestMatch(fromTripId: string, toTripId: string) {
 export async function respondToRequest(tripId: string, requestId: string, accept: boolean) {
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("respond_to_request", { p_request_id: requestId, p_accept: accept });
-  if (error) redirect(`/trips/${tripId}?error=${encodeURIComponent(error.message)}`);
+  if (error) redirect(`/trips/${tripId}?error=${encodeURIComponent(friendlyError(error.message))}`);
   after(deliverPending);
   if (accept) redirect(`/chat/${requestId}`);
   revalidatePath(`/trips/${tripId}`);

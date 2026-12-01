@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { olaLink, uberLink, type BookingTrip } from "@/lib/rideLinks";
+import { friendlyError } from "@/lib/friendlyError";
 import { flushNotifications } from "@/lib/notifyClient";
 import { createClient } from "@/lib/supabase/client";
 
@@ -52,7 +53,7 @@ export function Booking({
     const { error } = await supabase.rpc(fn, args);
     setBusy(false);
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error.message));
       return false;
     }
     flushNotifications();

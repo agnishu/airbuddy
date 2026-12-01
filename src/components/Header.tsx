@@ -1,6 +1,18 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-export function Header({ title, back, profileLink = true }: { title: string; back?: string; profileLink?: boolean }) {
+export function Header({
+  title,
+  back,
+  profileLink = true,
+  right,
+}: {
+  title: string;
+  back?: string;
+  profileLink?: boolean;
+  /** Extra control at the right, such as the chat's safety button. */
+  right?: ReactNode;
+}) {
   return (
     <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
       {back && (
@@ -11,6 +23,7 @@ export function Header({ title, back, profileLink = true }: { title: string; bac
         </Link>
       )}
       <h1 className="flex-1 truncate text-lg font-semibold">{title}</h1>
+      {right}
       {!back && profileLink && (
         <Link href="/profile" className="text-sm font-medium text-sky-700">
           Profile

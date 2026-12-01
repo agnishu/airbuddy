@@ -35,5 +35,5 @@ export async function reportRider(requestId: string, formData: FormData) {
   await supabase.from("blocks").upsert({ blocker_id: user.id, blocked_id: partnerId });
   await supabase.rpc("cancel_match", { p_request_id: requestId });
   after(deliverPending);
-  redirect(`/trips/${myTripId}?error=${encodeURIComponent("Thanks for reporting. We'll review it, and you won't be matched with this rider again.")}`);
+  redirect(`/trips/${myTripId}?notice=${encodeURIComponent("Thanks for reporting. We'll review it, and you won't be matched with this rider again.")}`);
 }
