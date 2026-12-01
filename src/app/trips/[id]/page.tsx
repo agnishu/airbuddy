@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
 import { ConfirmAction } from "@/components/ConfirmAction";
+import { airportLabel } from "@/lib/airportCity";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
@@ -72,12 +73,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
 
   return (
     <>
-      <Header title={toAirport ? `To ${trip.airport_iata}` : `From ${trip.airport_iata}`} back="/trips" />
+      <Header title={`${toAirport ? "To" : "From"} ${airportLabel(trip.airport_iata)}`} back="/trips" />
       <main className="flex-1 space-y-6 px-4 py-6">
         <section className="card text-sm">
           <p className="font-semibold">
-            {trip.flight_number} · {trip.airport_name ?? trip.airport_iata}
-            {trip.terminal ? `, T${trip.terminal}` : ""}
+            {trip.flight_number} · {trip.airport_iata}
+            {trip.terminal ? ` Terminal ${trip.terminal}` : ""}
           </p>
           <p className="mt-1 text-slate-600">
             {toAirport ? "Flight departs" : "Flight lands"} <LocalTime iso={trip.flight_time} />
@@ -201,7 +202,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           <ConfirmAction
             action={cancelTrip.bind(null, id)}
             label="Cancel this trip"
-            question={`Cancel your trip ${toAirport ? "to" : "from"} ${trip.airport_iata}? Anyone you've asked won't be able to reply.`}
+            question={`Cancel your trip ${toAirport ? "to" : "from"} ${airportLabel(trip.airport_iata)}? Anyone you've asked won't be able to reply.`}
             confirmLabel="Cancel trip"
             keepLabel="Keep trip"
           />

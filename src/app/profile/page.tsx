@@ -51,6 +51,7 @@ export default async function ProfilePage({
     .eq("id", user.id)
     .single();
   const complete = isProfileComplete(profile);
+  const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
   const message =
     typeof error === "string"
       ? (errors[error] ?? "Please enter your name and choose an option below.")
@@ -120,10 +121,8 @@ export default async function ProfilePage({
                 autoComplete="name"
               />
               <p className="mt-1 text-sm text-slate-500">
-                Enter your full name exactly as it appears on your boarding pass
-                and ID. It&apos;s used to verify your boarding pass and
-                can&apos;t be changed later. Other riders see only your first
-                name.
+                As on your boarding pass. Riders see only your first name. You
+                can&apos;t change it later.
               </p>
             </div>
             {profile?.gender ? (
@@ -143,9 +142,8 @@ export default async function ProfilePage({
               <fieldset>
                 <legend className="label">Gender</legend>
                 <p className="mb-2 text-sm text-slate-500">
-                  Used only for same-gender matching, which is on by default for
-                  women. Never shown to other riders. Choose carefully: it
-                  can&apos;t be changed later.
+                  Only used for same-gender matching and never shown. You
+                  can&apos;t change it later.
                 </p>
                 <div className="space-y-2">
                   {genders.map((g) => (
@@ -199,42 +197,71 @@ export default async function ProfilePage({
           </form>
         )}
 
-        <div className="space-y-3 border-t border-slate-200 pt-6">
-          <p className="text-sm text-slate-500">
-            Logged in with {loginMethod(user)}.
-          </p>
-          <NotificationsSetting />
-          <SignOutButton signOut={signOut} />
-        </div>
-
-        <details
-          id="delete"
-          className="rounded-xl border border-slate-200 p-4"
-          open={error === "confirm" || error === "paused" || error === "delete"}
-        >
-          <summary className="cursor-pointer text-sm font-medium text-red-700">
-            Delete my account
-          </summary>
-          <form action={deleteAccount} className="mt-3 space-y-3">
-            <p className="text-sm text-slate-600">
-              This removes your profile, photo, trips and chats, and cancels any
-              ride you&apos;ve agreed. It can&apos;t be undone. You can sign up
-              again later with the same number or Google account.
+        {complete && (
+          <div className="space-y-3 border-t border-slate-200 pt-6">
+            <p className="text-sm text-slate-500">
+              Logged in with {loginMethod(user)}.
             </p>
-            <label className="flex items-start gap-3 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                name="confirm"
-                required
-                className="mt-0.5 h-5 w-5 shrink-0 accent-red-700"
-              />
-              Yes, delete my account and everything in it.
-            </label>
-            <button className="w-full rounded-xl bg-red-700 px-4 py-3 font-semibold text-white">
+            <NotificationsSetting />
+            <SignOutButton signOut={signOut} />
+          </div>
+        )}
+
+        {!complete && (
+          <div className="space-y-2 border-t border-slate-200 pt-6 text-sm text-slate-500">
+            <p>Logged in with {loginMethod(user)}. Wrong account?</p>
+            <SignOutButton signOut={signOut} />
+          </div>
+        )}
+
+        {supportEmail && (
+          <div className="card text-sm">
+            <p className="font-medium">Need help?</p>
+            <p className="mt-1 text-slate-600">
+              Email us at{" "}
+              <a
+                href={`mailto:${supportEmail}`}
+                className="font-medium text-sky-700 underline"
+              >
+                {supportEmail}
+              </a>{" "}
+              and we&apos;ll get back to you.
+            </p>
+          </div>
+        )}
+
+        {complete && (
+          <details
+            id="delete"
+            className="rounded-xl border border-slate-200 p-4"
+            open={
+              error === "confirm" || error === "paused" || error === "delete"
+            }
+          >
+            <summary className="cursor-pointer text-sm font-medium text-red-700">
               Delete my account
-            </button>
-          </form>
-        </details>
+            </summary>
+            <form action={deleteAccount} className="mt-3 space-y-3">
+              <p className="text-sm text-slate-600">
+                This removes your profile, photo, trips and chats, and cancels
+                any ride you&apos;ve agreed. It can&apos;t be undone. You can
+                sign up again later with the same number or Google account.
+              </p>
+              <label className="flex items-start gap-3 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  name="confirm"
+                  required
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-red-700"
+                />
+                Yes, delete my account and everything in it.
+              </label>
+              <button className="w-full rounded-xl bg-red-700 px-4 py-3 font-semibold text-white">
+                Delete my account
+              </button>
+            </form>
+          </details>
+        )}
       </main>
     </>
   );

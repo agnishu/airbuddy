@@ -58,14 +58,32 @@ export default async function TripsPage() {
 
   return (
     <>
-      <Header title="Your trips" />
+      <Header
+        title="Your trips"
+        right={
+          trips.length > 0 ? (
+            <Link href="/trips/new" className="rounded-full bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-800">
+              + Add trip
+            </Link>
+          ) : undefined
+        }
+      />
       <main className="flex-1 space-y-4 px-4 py-6">
         <InstallPrompt />
         <NotificationsPrompt />
         {trips.length === 0 && (
-          <div className="card text-center">
-            <p className="font-semibold">No upcoming trips</p>
-            <p className="mt-1 text-sm text-slate-600">Add your flight to find someone to share the cab with.</p>
+          <div className="card space-y-4">
+            <div>
+              <p className="text-lg font-semibold">Where are you flying next?</p>
+              <p className="mt-1 text-sm text-slate-600">
+                Add your flight and we&apos;ll show travellers within 2 km leaving within an hour of you. It takes about a minute.
+              </p>
+            </div>
+            <ol className="space-y-2 text-sm text-slate-700">
+              <li>1. Enter your flight number. We fill in the times.</li>
+              <li>2. Add your pickup address. Others only see your area.</li>
+              <li>3. Ask a match to share, chat, and split the cab.</li>
+            </ol>
           </div>
         )}
         {trips.map((t) => {
@@ -102,7 +120,7 @@ export default async function TripsPage() {
           );
         })}
         <Link href="/trips/new" className="btn-primary w-full">
-          Add a trip
+          {trips.length === 0 ? "Add your flight" : "Add another trip"}
         </Link>
       </main>
     </>
