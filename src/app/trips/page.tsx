@@ -76,7 +76,7 @@ export default async function TripsPage() {
             <div>
               <p className="text-lg font-semibold">Where are you flying next?</p>
               <p className="mt-1 text-sm text-slate-600">
-                Add your flight and we&apos;ll show travellers within 2 km leaving within an hour of you. It takes about a minute.
+                Add your flight and we&apos;ll show travellers within 5 km leaving within an hour of you. It takes about a minute.
               </p>
             </div>
             <ol className="space-y-2 text-sm text-slate-700">

@@ -37,7 +37,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <ol className="mt-3 space-y-4">
         <Step n={1} title="Add your flight">Enter your flight number and where you&apos;re leaving from. We fill in the times.</Step>
         <Step n={2} title="See riders near you">
-          We show travellers within 2 km leaving within an hour of you, with their first name and photo.
+          We show travellers nearby (closest first, up to 5 km) leaving within an hour of you, with their first name and photo.
         </Step>
         <Step n={3} title="Chat, agree, ride">Agree a pickup point in the app, one of you books the Uber, and you split the fare.</Step>
       </ol>
