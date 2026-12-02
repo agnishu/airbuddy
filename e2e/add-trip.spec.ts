@@ -1,0 +1,118 @@
+import { HEBBAL_GPS } from "./fixtures";
+import { chooseAddress, expect, openNewTrip, test, tomorrow } from "./helpers";
+
+test.describe("Adding a trip", () => {
+  test("by flight number: times are filled in and the trip is saved", async ({ rider }) => {
+    const { page, errors } = await rider({ name: "Rahul Verma" });
+    await openNewTrip(page);
+    await page.getByLabel("Departure date").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("6E 2131");
+    // Looked up by itself after a pause in typing.
+    await expect(page.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
+    await expect(page.getByText(/Departs .*Terminal 1 at /)).toBeVisible();
+    // 10:00 departure → leave home 2.5 hours earlier.
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:30`);
+
+    await chooseAddress(page, "Indiranagar", "100 Feet Road");
+    // Area chips from the address; the rider can pick the one others will see.
+    await page.getByRole("button", { name: "HAL 2nd Stage" }).click();
+    await expect(page.getByLabel("Area shown to other riders")).toHaveValue("HAL 2nd Stage");
+    await page.getByRole("button", { name: "2", exact: true }).first().click(); // two people travelling
+
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+    await expect(page.getByText("6E2131 · BLR Terminal 1")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
+
+    // It shows on Your trips with its status.
+    await page.getByRole("link", { name: "Back" }).click();
+    await expect(page).toHaveURL(/\/trips$/);
+    await expect(page.getByText("Searching")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("a flight number with two routes asks which one the rider is on", async ({ rider }) => {
+    const { page } = await rider({ name: "Vikram Rao" });
+    await openNewTrip(page);
+    await page.getByLabel("Departure date").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("AI 101");
+    await expect(page.getByText("This flight number flies more than one route that day")).toBeVisible();
+    await chooseAddress(page, "Whitefield", "ITPL Main Road");
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await expect(page.getByText("Choose which route of the flight you're on.")).toBeVisible();
+
+    await page.getByLabel(/Bengaluru \(BLR\) → Delhi \(DEL\)/).check();
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T03:30`);
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await expect(page.getByText("AI101 · BLR Terminal 2")).toBeVisible();
+  });
+
+  test("an unknown flight can be entered by hand with the airport search", async ({ rider }) => {
+    const { page } = await rider({ name: "Sana Mirza", gender: "Woman" });
+    await openNewTrip(page);
+    await page.getByLabel("Departure date").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("QP 1234");
+    await expect(page.getByText("No flight found with that number on that date.")).toBeVisible();
+    await page.getByRole("button", { name: "Enter details by hand" }).click();
+
+    await page.getByLabel("Departure airport").fill("Bengaluru");
+    await page.getByRole("button", { name: /BLR/ }).first().click();
+    await expect(page.getByText(/\(BLR\)/)).toBeVisible();
+    await page.getByLabel("Departure time").fill(`${tomorrow()}T14:00`);
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T11:30`);
+    await chooseAddress(page, "Malleshwaram", "Sampige Road");
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await expect(page.getByText("QP1234 · BLR")).toBeVisible();
+  });
+
+  test("when the flight service is busy, the rider is told and can type the details", async ({ rider }) => {
+    const { page } = await rider({ name: "Dev Patel" });
+    await openNewTrip(page);
+    await page.getByLabel("Departure date").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("6E 999");
+    await expect(page.getByText("Flight lookup is busy right now. Enter the details by hand.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enter details by hand" })).toBeVisible();
+  });
+
+  test("current location fills in the address and area", async ({ rider }) => {
+    const { page } = await rider({ name: "Nikhil Jain" });
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ ...HEBBAL_GPS, accuracy: 20 });
+    await openNewTrip(page);
+    await page.getByLabel("Departure date").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("6E 2131");
+    await expect(page.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
+    await page.getByRole("button", { name: /current location/i }).click();
+    await expect(page.getByText("Near Bellary Road, Hebbal, Bengaluru")).toBeVisible();
+    await expect(page.getByLabel("Area shown to other riders")).toHaveValue("Hebbal");
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+    await expect(page.getByText("Leaving Hebbal")).toBeVisible();
+  });
+
+  test("a trip from the airport uses the landing time", async ({ rider }) => {
+    const { page } = await rider({ name: "Omar Sheikh" });
+    await openNewTrip(page);
+    await page.getByRole("button", { name: "From the airport" }).click();
+    await page.getByLabel("Departure date of flight").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("6E 5310");
+    await expect(page.getByText(/Lands .* at /)).toBeVisible();
+    await expect(page.getByText("We'll match you for about 45 minutes after landing")).toBeVisible();
+    await chooseAddress(page, "Jayanagar", "11th Main Road");
+    await expect(page.getByLabel("Leave home at")).toHaveCount(0);
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await expect(page.getByText("Pickup at the airport")).toBeVisible();
+  });
+
+  test("the rider is told what's missing instead of saving a half-filled trip", async ({ rider }) => {
+    const { page } = await rider({ name: "Tara Menon", gender: "Woman" });
+    await openNewTrip(page);
+    await page.getByLabel("Departure date").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("6E 2131");
+    await expect(page.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await expect(page.getByText("Choose your address.")).toBeVisible();
+    await expect(page).toHaveURL(/\/trips\/new$/);
+  });
+});
+

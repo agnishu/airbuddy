@@ -1,6 +1,7 @@
 import "server-only";
 import { googleErrorReason } from "@/lib/googleErrors";
 import { areaCandidates, osmAreaCandidates, osmShortAddress } from "@/lib/placeAreas";
+import { externalUrl } from "@/lib/externalUrl";
 
 const API = "https://places.googleapis.com/v1";
 
@@ -17,7 +18,7 @@ function apiKey() {
 
 /** Address suggestions as the rider types. Calls within one sessionToken are billed as one session. */
 export async function autocomplete(input: string, sessionToken: string): Promise<Suggestion[]> {
-  const res = await fetch(`${API}/places:autocomplete`, {
+  const res = await fetch(externalUrl(`${API}/places:autocomplete`), {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Goog-Api-Key": apiKey() },
     // Indian spellings and results first; addresses elsewhere still show up.
@@ -53,7 +54,7 @@ export async function autocomplete(input: string, sessionToken: string): Promise
 export async function placeDetails(placeId: string, sessionToken?: string): Promise<Place> {
   const url = new URL(`${API}/places/${encodeURIComponent(placeId)}`);
   if (sessionToken) url.searchParams.set("sessionToken", sessionToken);
-  const res = await fetch(url, {
+  const res = await fetch(externalUrl(url), {
     headers: { "X-Goog-Api-Key": apiKey(), "X-Goog-FieldMask": "location,formattedAddress,addressComponents" },
     cache: "no-store",
   });
@@ -93,7 +94,7 @@ async function googleReverse(lat: number, lng: number): Promise<Located | null> 
   url.searchParams.set("language", "en");
   url.searchParams.set("key", key);
   try {
-    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+    const res = await fetch(externalUrl(url), { cache: "no-store", signal: AbortSignal.timeout(5000) });
     const data = await res.json();
     if (data.status !== "OK" || !data.results?.length) {
       // REQUEST_DENIED usually means the Geocoding API isn't enabled or billing isn't set up.
@@ -123,7 +124,7 @@ async function osmReverse(lat: number, lng: number): Promise<Located | null> {
   url.searchParams.set("accept-language", "en");
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
   try {
-    const res = await fetch(url, {
+    const res = await fetch(externalUrl(url), {
       headers: { "User-Agent": `Airbuddy/1.0${site ? ` (${site})` : ""}`, Referer: site || "https://airbuddy.app" },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
@@ -146,7 +147,7 @@ async function osmReverse(lat: number, lng: number): Promise<Located | null> {
 export async function findAirport(iata: string): Promise<{ lat: number; lng: number } | null> {
   if (!process.env.GOOGLE_MAPS_API_KEY) return null;
   try {
-    const res = await fetch(`${API}/places:searchText`, {
+    const res = await fetch(externalUrl(`${API}/places:searchText`), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

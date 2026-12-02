@@ -76,5 +76,9 @@ npm install
 npm run dev                  # http://localhost:3000
 npm test                     # unit tests
 npm run test:db              # database tests; needs local Postgres 16 + PostGIS (PGHOST/PGPORT/PGUSER)
+npm run test:e2e             # app tests in a phone-sized browser; needs `npx supabase start` (Docker)
 npm run lint
 ```
+
+Every pull request runs all of these on GitHub. See [TESTING.md](TESTING.md) for what they cover, how to read the
+results, and [CONTRIBUTING.md](CONTRIBUTING.md) for the rule that each change adds or updates a test.

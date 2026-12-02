@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LocalTime } from "@/components/LocalTime";
 import { friendlyError } from "@/lib/friendlyError";
 import { flushNotifications } from "@/lib/notifyClient";
 import { createClient } from "@/lib/supabase/client";
@@ -38,10 +39,6 @@ function toLocalInput(iso: string) {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
 export function Chat({
@@ -155,7 +152,11 @@ export function Chat({
               <div key={m.id} className={`card space-y-1 text-sm ${m.plan_status === "superseded" ? "opacity-50" : ""}`}>
                 <p className="font-semibold">{mine ? "You proposed a ride plan" : `${partnerName} proposed a ride plan`}</p>
                 <p>Pickup: {m.plan.pickup}</p>
-                <p>Time: {formatTime(m.plan.time)}</p>
+                {/* LocalTime, not toLocaleString: the server only knows UTC, so a plain format didn't match the
+                    phone's and React threw away the page (hydration error #418). */}
+                <p>
+                  Time: <LocalTime iso={m.plan.time} />
+                </p>
                 <p>Books the cab: {bookerName}</p>
                 {m.plan.drops && <p>Drop-offs: {m.plan.drops}</p>}
                 <p>Fare split: {m.plan.split}</p>
