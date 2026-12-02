@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Header } from "@/components/Header";
@@ -160,16 +161,21 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
             {listed.length === 0 && (
               <div className="card space-y-1 text-sm">
                 <p className="text-slate-700">
-                  We&apos;re looking for riders within 2 km {toAirport ? "leaving" : "ready for pickup"} between{" "}
+                  We&apos;re looking for riders within 5 km {toAirport ? "leaving" : "ready for pickup"} between{" "}
                   <LocalTime iso={windowStart} withDate={false} /> and <LocalTime iso={windowEnd} withDate={false} />.
                 </p>
                 <p className="text-slate-500">We&apos;ll notify you as soon as someone adds a matching trip. Most riders add theirs a day or two before flying.</p>
               </div>
             )}
-            {listed.map((m) => {
+            {listed.map((m, i) => {
               const req = requestFor(m.trip_id);
+              const firstFurther = m.distance_band === "2 to 5 km" && listed[i - 1]?.distance_band !== "2 to 5 km";
               return (
-                <div key={m.trip_id} className="card space-y-3">
+                <Fragment key={m.trip_id}>
+                {firstFurther && (
+                  <h3 className="pt-2 text-sm font-semibold text-slate-600">A bit further away (2 to 5 km)</h3>
+                )}
+                <div className="card space-y-3">
                   <div className="flex items-center gap-3">
                     <Avatar src={m.photo_url} name={m.first_name} />
                     <div className="min-w-0 flex-1 text-sm">
@@ -194,6 +200,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                   </div>
                   {req && <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} />}
                 </div>
+                </Fragment>
               );
             })}
           </section>

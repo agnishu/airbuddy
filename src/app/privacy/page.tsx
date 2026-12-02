@@ -22,7 +22,7 @@ export default function PrivacyPage() {
       </p>
       <h2>What other riders see</h2>
       <p>
-        Only your first name, photo, the area you&apos;re in, a rough distance (under 1 km or 1 to 2 km) and how far apart your
+        Only your first name, photo, the area you&apos;re in, a rough distance (under 1 km, 1 to 2 km or 2 to 5 km) and how far apart your
         times are, and whether your boarding pass is verified. Never your address, email, phone number or gender.
       </p>
       <h2>How long we keep it</h2>

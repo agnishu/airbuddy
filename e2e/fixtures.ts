@@ -24,8 +24,8 @@ export const FLIGHTS: Record<string, { display: string; airline: string; legs: L
 // "6E999" makes the stand-in answer "too many requests"; any other number answers "no such flight".
 
 /**
- * Addresses the stand-in Google address search knows. Each test uses its own neighbourhood, more than
- * 2 km from the others, so trips from different tests never match each other by accident.
+ * Addresses the stand-in Google address search knows. Riders are deleted after each test, so trips
+ * from different tests never match each other. Whitefield is more than 5 km from Koramangala.
  */
 export const PLACES = [
   { id: "place-indiranagar", main: "100 Feet Road", secondary: "Indiranagar, Bengaluru", area: "Indiranagar", neighbourhood: "HAL 2nd Stage", city: "Bengaluru", lat: 12.9719, lng: 77.6412 },
