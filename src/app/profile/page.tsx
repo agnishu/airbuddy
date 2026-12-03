@@ -6,8 +6,10 @@ import {
 } from "@/components/Notifications";
 import { isAdminLogin } from "@/lib/admin";
 import { isProfileComplete, maskPhone, PROFILE_FIELDS } from "@/lib/profile";
-import { requireUser } from "@/lib/supabase/server";
-import { deleteAccount, saveProfile, signOut } from "./actions";
+import { createServiceClient, requireUser } from "@/lib/supabase/server";
+import { PhoneLogin } from "@/app/login/PhoneLogin";
+import { deleteAccount, saveProfile, signOut, verifyAddPhone } from "./actions";
+import { LinkGoogle } from "./LinkGoogle";
 import { PhotoUpload } from "./PhotoUpload";
 
 const genders = [
@@ -25,6 +27,14 @@ const errors: Record<string, string> = {
   paused:
     "Your account is paused while we review a report, so it can't be deleted right now. Contact us and we'll help.",
   delete: "Couldn't delete your account. Please try again.",
+  google_taken:
+    "That Google account already has its own Airbuddy account. To keep just one, log in with Google, delete that account from Profile, then link Google here again.",
+  google_link: "Couldn't link Google. Please try again.",
+};
+
+const added: Record<string, string> = {
+  phone: "Mobile number added. You can now log in with it or with Google.",
+  google: "Google linked. You can now log in with Google or your mobile number.",
 };
 
 /** How the rider logged in, so people with two accounts know which one they're on. */
@@ -44,7 +54,7 @@ function loginMethod(user: {
 export default async function ProfilePage({
   searchParams,
 }: PageProps<"/profile">) {
-  const { next, error } = await searchParams;
+  const { next, error, added: addedWhat } = await searchParams;
   const { supabase, user } = await requireUser();
   const { data: profile } = await supabase
     .from("profiles")
@@ -52,6 +62,19 @@ export default async function ProfilePage({
     .eq("id", user.id)
     .single();
   const complete = isProfileComplete(profile);
+  // Ways to log in to this one account: a mobile number and/or Google.
+  const [{ data: phoneLogin }, { data: identities }] = complete
+    ? await Promise.all([
+        createServiceClient().from("phone_logins").select("phone").eq("user_id", user.id).maybeSingle(),
+        supabase.auth.getUserIdentities(),
+      ])
+    : [{ data: null }, { data: null }];
+  // Accounts made with a phone number always log in with it, even before the number was stored separately.
+  const metaPhone = typeof user.user_metadata?.phone === "string" ? user.user_metadata.phone : null;
+  const phone = phoneLogin?.phone ?? metaPhone;
+  const google = identities?.identities.find((i) => i.provider === "google");
+  const googleEmail = typeof google?.identity_data?.email === "string" ? google.identity_data.email : null;
+  const notice = typeof addedWhat === "string" ? (added[addedWhat] ?? null) : null;
   const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
   const message =
     typeof error === "string"
@@ -74,6 +97,12 @@ export default async function ProfilePage({
         )}
 
         <PhotoUpload userId={user.id} initialUrl={profile?.photo_url ?? null} />
+
+        {notice && (
+          <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+            {notice}
+          </p>
+        )}
 
         {message && (
           <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
@@ -199,10 +228,48 @@ export default async function ProfilePage({
         )}
 
         {complete && (
+          <section id="logins" className="space-y-3 border-t border-slate-200 pt-6">
+            <div>
+              <h2 className="font-semibold">Ways to log in</h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Add both so you always reach this same account, with your trips and chats.
+              </p>
+            </div>
+            <div className="card flex items-center justify-between gap-3 py-3 text-sm">
+              <span>
+                <span className="block font-medium">Mobile number</span>
+                <span className="block text-slate-600">
+                  {phone ? maskPhone(phone) : "Not added"}
+                </span>
+              </span>
+              {phone && <span className="text-emerald-700" aria-label="Added">✓</span>}
+            </div>
+            {!phone && (
+              <div className="card space-y-2">
+                <p className="text-sm text-slate-600">
+                  We&apos;ll text you a code to check it&apos;s yours. Your number is never shown to other riders.
+                </p>
+                <PhoneLogin
+                  next="/profile"
+                  siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+                  verifyAction={verifyAddPhone}
+                  label="Add your mobile number"
+                />
+              </div>
+            )}
+            <div className="card flex items-center justify-between gap-3 py-3 text-sm">
+              <span>
+                <span className="block font-medium">Google</span>
+                <span className="block text-slate-600">{google ? (googleEmail ?? "Linked") : "Not linked"}</span>
+              </span>
+              {google && <span className="text-emerald-700" aria-label="Linked">✓</span>}
+            </div>
+            {!google && <LinkGoogle />}
+          </section>
+        )}
+
+        {complete && (
           <div className="space-y-3 border-t border-slate-200 pt-6">
-            <p className="text-sm text-slate-500">
-              Logged in with {loginMethod(user)}.
-            </p>
             <NotificationsSetting />
             <SignOutButton signOut={signOut} />
           </div>

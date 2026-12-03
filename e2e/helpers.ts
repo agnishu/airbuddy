@@ -1,5 +1,6 @@
 import { test as base, devices, expect, type Browser, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
 import { OTP_CODE } from "./fixtures";
 import { appEnv, supabase } from "./env";
 
@@ -144,4 +145,31 @@ export async function addTripToAirport(page: Page, { flight = "6E 2131", date = 
   await expect(page.getByLabel("Leave home at")).not.toHaveValue("");
   await page.getByRole("button", { name: "Find ride buddies" }).click();
   await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+}
+
+/**
+ * A rider signed in with an email account, standing in for Google sign-in (which can't run in tests).
+ * The session is made with the same Supabase calls the app uses and handed to the browser as cookies.
+ */
+export async function newGoogleSession(browser: Browser, email: string) {
+  const db = admin();
+  await db.auth.admin.createUser({ email, email_confirm: true });
+  const { data: link } = await db.auth.admin.generateLink({ type: "magiclink", email });
+  const jar = new Map<string, string>();
+  const cookies = () => [...jar].map(([name, value]) => ({ name, value }));
+  const client = createServerClient(supabase.url, supabase.publishableKey, {
+    cookies: { getAll: cookies, setAll: (set) => set.forEach(({ name, value }) => jar.set(name, value)) },
+  });
+  const { error } = await client.auth.verifyOtp({ type: "email", token_hash: link.properties!.hashed_token });
+  if (error) throw error;
+  const session = await newPhoneSession(browser);
+  await session.context.addCookies(cookies().map((c) => ({ ...c, url: appEnv.NEXT_PUBLIC_SITE_URL })));
+  return session;
+}
+
+/** Deletes a rider made by newGoogleSession. */
+export async function deleteGoogleRider(email: string) {
+  const db = admin();
+  const { data } = await db.auth.admin.listUsers({ perPage: 1000 });
+  for (const u of data?.users ?? []) if (u.email === email) await db.auth.admin.deleteUser(u.id);
 }

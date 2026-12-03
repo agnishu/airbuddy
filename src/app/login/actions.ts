@@ -6,13 +6,12 @@ import { normalizeIndianMobile, parseTestNumbers, phoneLoginEmail } from "@/lib/
 import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { passesBotCheck } from "@/lib/turnstile";
-import { checkCode, sendCode, VerifyNowError } from "@/lib/verifynow";
+import { sendCode, VerifyNowError } from "@/lib/verifynow";
+import { redeemPhoneCode } from "@/lib/phoneCode";
 import { logError } from "@/lib/errorLog";
 
-const CODE_VALID_MINUTES = 10;
 const MAX_SENDS_PER_NUMBER = 3; // per 15 minutes
 const MAX_SENDS_PER_IP = 10; // per hour
-const MAX_ATTEMPTS = 5;
 // Caps SMS spend if someone gets past the other limits. Override with OTP_DAILY_LIMIT.
 const DEFAULT_DAILY_LIMIT = 500;
 
@@ -77,59 +76,31 @@ export async function sendLoginCode(formData: FormData): Promise<SendResult> {
 }
 
 export async function verifyLoginCode(formData: FormData): Promise<{ error: string }> {
-  const requestId = String(formData.get("requestId") ?? "");
-  const code = String(formData.get("code") ?? "").replace(/\s/g, "");
   const next = String(formData.get("next") ?? "/trips");
-  if (!/^\d{4,8}$/.test(code)) return { error: "Enter the 6-digit code from the SMS." };
-
+  const checked = await redeemPhoneCode(String(formData.get("requestId") ?? ""), String(formData.get("code") ?? ""));
+  if ("error" in checked) return checked;
   const db = createServiceClient();
-  const { data: row } = await db
-    .from("phone_verifications")
-    .select("id, phone, verification_id, attempts, verified_at, created_at")
-    .eq("id", requestId)
-    .maybeSingle();
-  if (!row || row.verified_at || new Date(row.created_at).getTime() < Date.now() - CODE_VALID_MINUTES * 60_000) {
-    return { error: "That code has expired. Ask for a new one." };
-  }
-  if (row.attempts >= MAX_ATTEMPTS) return { error: "Too many tries. Ask for a new code." };
-  // Counts the try only if no other try landed at the same moment, so parallel guesses can't beat the limit.
-  const { data: counted } = await db
-    .from("phone_verifications")
-    .update({ attempts: row.attempts + 1 })
-    .eq("id", row.id)
-    .eq("attempts", row.attempts)
-    .is("verified_at", null)
-    .select("id");
-  if (!counted?.length) return { error: "Couldn't check the code. Try again." };
 
-  const testCode = parseTestNumbers(process.env.OTP_TEST_NUMBERS).get(row.phone);
-  if (row.verification_id === "test") {
-    if (!testCode || code !== testCode) return { error: "That code isn't right. Check the SMS and try again." };
-  } else {
-    const result = await checkCode(row.verification_id, code);
-    if (!result.ok) return { error: result.message };
-    // The code must have been sent to the number this login is for.
-    if (normalizeIndianMobile(result.mobile) !== row.phone) return { error: "That code isn't right. Check the SMS and try again." };
+  // A number added on Profile (say, by someone who signed up with Google) logs in to that account.
+  const { data: owner } = await db.from("phone_logins").select("user_id").eq("phone", checked.phone).maybeSingle();
+  let email = phoneLoginEmail(checked.phone, process.env.PHONE_LOGIN_EMAIL_DOMAIN ?? "phone.airbuddy.app");
+  if (owner) {
+    const { data: existing } = await db.auth.admin.getUserById(owner.user_id);
+    if (existing.user?.email) email = existing.user.email;
   }
-  // Each code logs in once.
-  const { data: used } = await db
-    .from("phone_verifications")
-    .update({ verified_at: new Date().toISOString() })
-    .eq("id", row.id)
-    .is("verified_at", null)
-    .select("id");
-  if (!used?.length) return { error: "That code was already used. Ask for a new one." };
-
   // Sign the rider in: Supabase creates the account on first login.
-  const email = phoneLoginEmail(row.phone, process.env.PHONE_LOGIN_EMAIL_DOMAIN ?? "phone.airbuddy.app");
   const { data: link, error: linkError } = await db.auth.admin.generateLink({
     type: "magiclink",
     email,
-    options: { data: { phone: `+91${row.phone}` } },
+    options: { data: { phone: `+91${checked.phone}` } },
   });
   if (linkError || !link.properties?.hashed_token) {
     await logError("[login] generateLink failed:", linkError?.message);
     return { error: "Couldn't log you in. Try again." };
+  }
+  // Remembers which account this number belongs to (new sign-ups, and phone accounts from before numbers were stored).
+  if (!owner && link.user) {
+    await db.from("phone_logins").upsert({ phone: checked.phone, user_id: link.user.id }, { onConflict: "phone", ignoreDuplicates: true });
   }
 
   const supabase = await createClient();

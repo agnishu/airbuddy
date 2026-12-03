@@ -41,7 +41,9 @@ hosted on Vercel.
    day. VerifyNow and login errors appear in the Vercel logs, prefixed `[verifynow]` and `[login]`.
 3. **Google sign-in** (optional second option): in Google Cloud, create an OAuth client (Web application) with the redirect URI Supabase shows
    under Authentication → Providers → Google, then paste the client ID and secret there. Under Authentication → URL
-   Configuration, add your site URL and `https://<your-domain>/auth/callback`.
+   Configuration, add your site URL and `https://<your-domain>/auth/callback`. So riders can link Google and their
+   number to one account (Profile → Ways to log in), turn on **Allow manual linking** under Authentication → Sign In /
+   Providers (in the auth settings at the top of the page).
 4. **Google Maps**: in the same Google Cloud project, enable **Places API (New)** (address search) and **Geocoding API**
    (turns "Use my current location" into an address and area), and create an API key restricted to those two APIs.
    Set a budget alert, and cap requests per day under each API's Quotas page.
