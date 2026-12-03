@@ -48,7 +48,7 @@ hosted on Vercel.
    Google Maps needs a billing account linked to the project (Billing → Link a billing account), even within the free
    monthly usage. Without Geocoding, current location falls back to OpenStreetMap's free Nominatim service.
 5. **AeroDataBox**: subscribe on [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing) and copy the key into
-   `RAPIDAPI_KEY`. Each lookup of a new flight and date costs 2 units; repeat lookups within 6 hours come from the cache.
+   `RAPIDAPI_KEY`. Each lookup of a new flight and date costs 2 units; every rider on the same flight and date shares one lookup (refreshed after 6 hours on the day, 12 hours for the next two days, 24 hours further out), and the delay re-check reuses it when it is under 30 minutes old.
    The free Basic plan (400 units, about 200 lookups a month, non-commercial) is enough to test; Pro (5,000 units,
    about 2,500 lookups) suits launch. Set `FLIGHT_LOOKUPS_PER_MONTH` to match your plan (default 180).
 6. **Notifications (web push)**: run `npx web-push generate-vapid-keys` and put the public key in

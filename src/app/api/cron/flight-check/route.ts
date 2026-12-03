@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { FlightBudgetError, FlightLookupError, lookupFlight } from "@/lib/flights";
+import { flightKey } from "@/lib/flightCache";
 import { checkResult, dueStage, type RecheckTrip } from "@/lib/flightRecheck";
 import { deliverPending } from "@/lib/push";
 import { supabaseSecretKey } from "@/lib/supabase/env";
@@ -47,12 +48,13 @@ async function run(request: Request) {
     return NextResponse.json({ error: "Couldn't load trips." }, { status: 500 });
   }
 
-  // One lookup serves every trip on the same flight and date.
+  // One lookup serves every trip on the same flight and date, and riders' own lookups
+  // from the last FRESH_MINUTES are reused rather than fetched again.
   const groups = new Map<string, { trip: Trip; stage: number }[]>();
   for (const trip of (data ?? []) as Trip[]) {
     const stage = dueStage(trip, now);
     if (!stage) continue;
-    const key = `${trip.flight_number}|${trip.flight_date}`;
+    const key = `${flightKey(trip.flight_number)}|${trip.flight_date}`;
     groups.set(key, [...(groups.get(key) ?? []), { trip, stage }]);
   }
 
@@ -61,7 +63,11 @@ async function run(request: Request) {
     const [number, date] = key.split("|");
     let flights;
     try {
-      flights = await lookupFlight(number, date, null, { maxCacheMinutes: FRESH_MINUTES, monthShare: RECHECK_MONTH_SHARE });
+      flights = await lookupFlight(number, date, null, {
+        maxCacheMinutes: FRESH_MINUTES,
+        monthShare: RECHECK_MONTH_SHARE,
+        allowStale: false,
+      });
     } catch (e) {
       if (!(e instanceof FlightLookupError)) throw e;
       // These trips stay due, so the next run tries again.
