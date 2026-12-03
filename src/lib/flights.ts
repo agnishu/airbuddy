@@ -5,12 +5,12 @@ import { normalizeFlightNumber } from "@/lib/rideTime";
 import { parseFlights, type Flight } from "@/lib/flightParse";
 import { externalUrl } from "@/lib/externalUrl";
 import { logError } from "@/lib/errorLog";
+import { flightKey, isFresh, riderCacheMinutes } from "@/lib/flightCache";
 
 export type { Flight };
 
-const CACHE_HOURS = 6;
 // Each lookup costs 2 AeroDataBox units (the free Basic plan has 400 a month).
-// Cached flights don't count. Override with the env vars below.
+// Shared (cached) lookups don't count. Override with the env vars below.
 const DEFAULT_PER_USER_PER_DAY = 15;
 const DEFAULT_PER_MONTH = 180;
 
@@ -70,50 +70,109 @@ async function checkLimits(db: ReturnType<typeof createServiceClient>, userId: s
 }
 
 type LookupOptions = {
-  /** Use a cached result only when it is at most this old (default 6 hours). */
+  /** Use a shared lookup only when it is at most this old (default: by how far off the flight is). */
   maxCacheMinutes?: number;
   /** Share of the monthly limit this lookup may use, so re-checks leave room for new trips. */
   monthShare?: number;
+  /** When a fresh lookup isn't possible, settle for an older one (riders yes, delay re-checks no). */
+  allowStale?: boolean;
 };
 
+const WAIT_STEP_MS = 400;
+const WAIT_STEPS = 10;
+
+type Db = ReturnType<typeof createServiceClient>;
+type Cached = { payload: unknown; fetched_at: string };
+
+async function readCache(db: Db, key: string, date: string): Promise<Cached | null> {
+  const { data } = await db
+    .from("flight_cache")
+    .select("payload, fetched_at")
+    .eq("flight_number", key)
+    .eq("flight_date", date)
+    .maybeSingle();
+  return data;
+}
+
 /**
- * Looks up a flight by number and local departure date, using a shared cache.
+ * Only one request fetches a given flight and date at a time. Returns false when another
+ * request is already fetching it. Before the 2026-12-03 SQL is run this always says yes.
+ */
+async function claimFetch(db: Db, key: string, date: string) {
+  const { data, error } = await db.rpc("claim_flight_fetch", { p_number: key, p_date: date });
+  return error ? true : data !== false;
+}
+
+async function releaseFetch(db: Db, key: string, date: string) {
+  await db.from("flight_fetch_claims").delete().eq("flight_number", key).eq("flight_date", date);
+}
+
+/**
+ * Looks up a flight by number and local departure date. One lookup is shared by every rider
+ * on the same flight and date, and by the delay re-check, until it gets too old.
  * Pass the rider's id so lookups that reach the paid API count towards their daily limit.
  */
 export async function lookupFlight(
   rawNumber: string,
   date: string,
   userId: string | null = null,
-  { maxCacheMinutes = CACHE_HOURS * 60, monthShare = 1 }: LookupOptions = {},
+  { maxCacheMinutes, monthShare = 1, allowStale = true }: LookupOptions = {},
 ): Promise<Flight[]> {
   const number = normalizeFlightNumber(rawNumber);
   if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(number) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new FlightLookupError("Enter a flight number like 6E123 and a date.");
   }
+  const key = flightKey(number);
+  const maxAge = maxCacheMinutes ?? riderCacheMinutes(date);
 
   const db = supabaseSecretKey() ? createServiceClient() : null;
-  if (db) {
-    const { data } = await db
-      .from("flight_cache")
-      .select("payload, fetched_at")
-      .eq("flight_number", number)
-      .eq("flight_date", date)
-      .maybeSingle();
-    if (data && Date.now() - new Date(data.fetched_at).getTime() < maxCacheMinutes * 60_000) {
-      return parseFlights(data.payload);
-    }
+  if (!db) {
+    if (!process.env.RAPIDAPI_KEY) throw new FlightLookupError("Flight lookup isn't set up yet. Enter the details by hand.");
+    return parseFlights(await fetchFromApi(key, date));
   }
 
-  if (!process.env.RAPIDAPI_KEY) throw new FlightLookupError("Flight lookup isn't set up yet. Enter the details by hand.");
-  if (db) {
-    await checkLimits(db, userId, monthShare);
-    await db.from("flight_lookups").insert({ user_id: userId, flight_number: number, flight_date: date });
+  let cached = await readCache(db, key, date);
+  if (cached && isFresh(cached.fetched_at, maxAge)) return parseFlights(cached.payload);
+  const stale = () => {
+    if (allowStale && cached) return parseFlights(cached.payload);
+    return null;
+  };
+
+  if (!process.env.RAPIDAPI_KEY) {
+    const old = stale();
+    if (old) return old;
+    throw new FlightLookupError("Flight lookup isn't set up yet. Enter the details by hand.");
   }
-  const payload = await fetchFromApi(number, date);
-  if (db) {
+
+  // Someone else on this flight is fetching it right now: wait for their result instead of paying twice.
+  if (!(await claimFetch(db, key, date))) {
+    for (let i = 0; i < WAIT_STEPS; i++) {
+      await new Promise((r) => setTimeout(r, WAIT_STEP_MS));
+      const latest = await readCache(db, key, date);
+      if (latest && isFresh(latest.fetched_at, maxAge)) return parseFlights(latest.payload);
+      if (latest) cached = latest;
+    }
+    const old = stale();
+    if (old) return old;
+    // The other request seems stuck. Fetch it ourselves.
+  }
+
+  try {
+    try {
+      await checkLimits(db, userId, monthShare);
+    } catch (e) {
+      // Out of lookups for now: an older shared lookup still beats typing it in by hand.
+      const old = stale();
+      if (old && e instanceof FlightLookupError) return old;
+      throw e;
+    }
+    await db.from("flight_lookups").insert({ user_id: userId, flight_number: key, flight_date: date });
+    const payload = await fetchFromApi(key, date);
     await db
       .from("flight_cache")
-      .upsert({ flight_number: number, flight_date: date, payload, fetched_at: new Date().toISOString() });
+      .upsert({ flight_number: key, flight_date: date, payload, fetched_at: new Date().toISOString() });
+    return parseFlights(payload);
+  } finally {
+    await releaseFetch(db, key, date);
   }
-  return parseFlights(payload);
 }

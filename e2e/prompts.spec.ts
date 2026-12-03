@@ -29,3 +29,14 @@ test("the privacy and terms pages open without signing in", async ({ page }) => 
     await expect(page.locator("h1")).toBeVisible();
   }
 });
+
+test("every app icon (Home Screen, browser tab, manifest) is served as an image", async ({ request }) => {
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  const paths = [...manifest.icons.map((i: { src: string }) => i.src), "/apple-icon.png", "/favicon.ico"];
+  expect(manifest.icons.some((i: { purpose?: string }) => i.purpose === "maskable")).toBe(true);
+  for (const path of paths) {
+    const res = await request.get(path);
+    expect(res.ok(), path).toBe(true);
+    expect(res.headers()["content-type"], path).toMatch(/^image\//);
+  }
+});
