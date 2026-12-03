@@ -25,6 +25,8 @@ the screen looks fine.
 - Signed-out visitors are sent to login and come back where they were going
 - Phone login rejects a bad number and a wrong code
 - A new rider must add a photo, name, gender and the 18+ consent before using the app
+- Details typed before the photo stay put after the upload, a "photo missing" message and a page reload (Android
+  often reloads after the camera)
 
 **Profile**
 - Name and gender are locked once set; "Ways to log in" shows the masked number and offers to link Google

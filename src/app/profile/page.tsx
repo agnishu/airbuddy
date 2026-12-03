@@ -11,6 +11,7 @@ import { PhoneLogin } from "@/app/login/PhoneLogin";
 import { deleteAccount, saveProfile, signOut, verifyAddPhone } from "./actions";
 import { LinkGoogle } from "./LinkGoogle";
 import { PhotoUpload } from "./PhotoUpload";
+import { ProfileSetup } from "./ProfileSetup";
 
 const genders = [
   { value: "female", label: "Woman" },
@@ -81,6 +82,21 @@ export default async function ProfilePage({
       ? (errors[error] ?? "Please enter your name and choose an option below.")
       : null;
 
+  const notices = (
+    <>
+      {notice && (
+        <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+          {notice}
+        </p>
+      )}
+      {message && (
+        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+          {message}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <>
       <Header
@@ -96,18 +112,24 @@ export default async function ProfilePage({
           </p>
         )}
 
-        <PhotoUpload userId={user.id} initialUrl={profile?.photo_url ?? null} />
-
-        {notice && (
-          <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
-            {notice}
-          </p>
-        )}
-
-        {message && (
-          <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-            {message}
-          </p>
+        {complete ? (
+          <>
+            <PhotoUpload userId={user.id} initialUrl={profile?.photo_url ?? null} />
+            {notices}
+          </>
+        ) : (
+          <ProfileSetup
+            userId={user.id}
+            initialPhotoUrl={profile?.photo_url ?? null}
+            initialName={profile?.full_name ?? ""}
+            lockedGender={profile?.gender ?? null}
+            needsTerms={!profile?.terms_accepted_at}
+            next={typeof next === "string" ? next : "/trips"}
+            genders={genders}
+            action={saveProfile}
+          >
+            {notices}
+          </ProfileSetup>
         )}
 
         {complete ? (
@@ -130,102 +152,7 @@ export default async function ProfilePage({
               wrong.
             </p>
           </section>
-        ) : (
-          <form action={saveProfile} className="space-y-5">
-            <input
-              type="hidden"
-              name="next"
-              value={typeof next === "string" ? next : "/trips"}
-            />
-            <div>
-              <label className="label" htmlFor="full_name">
-                Name
-              </label>
-              <input
-                id="full_name"
-                name="full_name"
-                className="field"
-                defaultValue={profile?.full_name ?? ""}
-                required
-                maxLength={80}
-                autoComplete="name"
-              />
-              <p className="mt-1 text-sm text-slate-500">
-                As on your boarding pass. Riders see only your first name. You
-                can&apos;t change it later.
-              </p>
-            </div>
-            {profile?.gender ? (
-              <div>
-                <p className="label">Gender</p>
-                <p className="card py-3">
-                  {genders.find((g) => g.value === profile.gender)?.label ??
-                    profile.gender}
-                </p>
-                <p className="mt-1 text-sm text-slate-500">
-                  Used only for same-gender matching and never shown to other
-                  riders. It can&apos;t be changed once set; contact us if
-                  it&apos;s wrong.
-                </p>
-              </div>
-            ) : (
-              <fieldset>
-                <legend className="label">Gender</legend>
-                <p className="mb-2 text-sm text-slate-500">
-                  Only used for same-gender matching and never shown. You
-                  can&apos;t change it later.
-                </p>
-                <div className="space-y-2">
-                  {genders.map((g) => (
-                    <label
-                      key={g.value}
-                      className="card flex items-center gap-3 py-3"
-                    >
-                      <input
-                        type="radio"
-                        name="gender"
-                        value={g.value}
-                        required
-                        className="h-5 w-5 accent-sky-700"
-                      />
-                      {g.label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            {!profile?.terms_accepted_at && (
-              <label className="flex items-start gap-3 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  name="terms"
-                  required
-                  className="mt-0.5 h-5 w-5 shrink-0 accent-sky-700"
-                />
-                <span>
-                  I&apos;m 18 or older and I agree to the{" "}
-                  <Link
-                    href="/terms"
-                    className="font-medium text-sky-700 underline"
-                    target="_blank"
-                  >
-                    Terms
-                  </Link>{" "}
-                  and{" "}
-                  <Link
-                    href="/privacy"
-                    className="font-medium text-sky-700 underline"
-                    target="_blank"
-                  >
-                    Privacy Policy
-                  </Link>
-                  .
-                </span>
-              </label>
-            )}
-            <button className="btn-primary w-full">Continue</button>
-          </form>
-        )}
+        ) : null}
 
         {complete && (
           <section id="logins" className="space-y-3 border-t border-slate-200 pt-6">
