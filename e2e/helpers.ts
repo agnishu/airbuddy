@@ -95,7 +95,13 @@ export async function setUpProfile(page: Page, { name, gender }: { name: string;
 
 export type Rider = { page: Page; phone: string; name: string; errors: string[] };
 
-type NewRider = { name: string; gender?: "Woman" | "Man" | "Non-binary or other" | "Prefer not to say"; showPrompts?: boolean };
+type NewRider = {
+  name: string;
+  gender?: "Woman" | "Man" | "Non-binary or other" | "Prefer not to say";
+  showPrompts?: boolean;
+  /** A fixed number, such as the admin's (ADMIN_PHONE); otherwise a random one. */
+  phone?: string;
+};
 
 /**
  * `rider()` signs a brand-new rider up through the real screens and gives back their phone-sized page.
@@ -105,8 +111,7 @@ export const test = base.extend<{ rider: (opts: NewRider) => Promise<Rider> }>({
   rider: async ({ browser }, use) => {
     const phones: string[] = [];
     const contexts: { close: () => Promise<void> }[] = [];
-    await use(async ({ name, gender = "Man", showPrompts = false }) => {
-      const phone = newPhone();
+    await use(async ({ name, gender = "Man", showPrompts = false, phone = newPhone() }) => {
       phones.push(phone);
       const { context, page, errors } = await newPhoneSession(browser, { showPrompts });
       contexts.push(context);

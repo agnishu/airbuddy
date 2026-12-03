@@ -2,6 +2,7 @@ import "server-only";
 import webpush from "web-push";
 import { supabaseSecretKey } from "@/lib/supabase/env";
 import { createServiceClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/errorLog";
 
 /** Web push needs a VAPID key pair (see README). Without it, alerts stay queued and expire. */
 export function pushConfigured() {
@@ -30,7 +31,7 @@ export async function deliverPending() {
   const db = createServiceClient();
   const { data: claimed, error } = await db.rpc("claim_notifications", { p_limit: 100 });
   if (error) {
-    console.error("[push] claim_notifications failed:", error.message);
+    await logError("[push] claim_notifications failed:", error.message);
     return;
   }
   const alerts = (claimed ?? []) as Notification[];
@@ -55,7 +56,7 @@ export async function deliverPending() {
           const status = (e as { statusCode?: number }).statusCode;
           // 404/410: the browser dropped this subscription (app removed, permission revoked).
           if (status === 404 || status === 410) gone.push(s.id);
-          else console.error(`[push] send failed with HTTP ${status ?? "?"}`);
+          else await logError(`[push] send failed with HTTP ${status ?? "?"}`);
         }
       }),
     ),

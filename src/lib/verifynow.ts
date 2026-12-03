@@ -1,5 +1,6 @@
 import "server-only";
 import { externalUrl } from "@/lib/externalUrl";
+import { logError } from "@/lib/errorLog";
 
 // Message Central VerifyNow: sends login codes by SMS from its own registered senders.
 const API = "https://cpaas.messagecentral.com";
@@ -9,9 +10,9 @@ const CODE_LENGTH = 6;
 export class VerifyNowError extends Error {}
 
 // Message Central's errors only show up in the Vercel logs (never the password or the code).
-function logFailure(step: string, status: number, body: unknown) {
+async function logFailure(step: string, status: number, body: unknown) {
   const b = body as { responseCode?: unknown; message?: unknown; data?: { responseCode?: unknown; errorMessage?: unknown } } | null;
-  console.error(`[verifynow] ${step} failed: HTTP ${status}`, {
+  await logError(`[verifynow] ${step} failed: HTTP ${status}`, {
     responseCode: b?.responseCode ?? b?.data?.responseCode,
     message: b?.message ?? b?.data?.errorMessage,
   });
@@ -35,7 +36,7 @@ async function authToken() {
   const res = await fetch(externalUrl(`${API}/auth/v1/authentication/token?${params}`), { cache: "no-store" });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.token) {
-    logFailure("token", res.status, data);
+    await logFailure("token", res.status, data);
     throw new VerifyNowError("Couldn't reach the SMS service. Try again in a minute.");
   }
   cached = { token: data.token as string, until: Date.now() + TOKEN_MINUTES * 60_000 };
@@ -63,7 +64,7 @@ export async function sendCode(mobile: string) {
     throw new VerifyNowError("A code was just sent. Wait a minute before asking for another.");
   }
   if (!res.ok || !verificationId) {
-    logFailure("send", res.status, body);
+    await logFailure("send", res.status, body);
     throw new VerifyNowError("Couldn't send the code. Check the number and try again.");
   }
   return String(verificationId);
@@ -97,6 +98,6 @@ export async function checkCode(verificationId: string, code: string): Promise<C
   }
   if (res.status === 401) cached = null;
   const code_ = String(body?.data?.responseCode ?? body?.responseCode ?? "");
-  if (!FAILURES[code_]) logFailure("validate", res.status, body);
+  if (!FAILURES[code_]) await logFailure("validate", res.status, body);
   return { ok: false, message: FAILURES[code_] ?? "Couldn't check the code. Try again." };
 }

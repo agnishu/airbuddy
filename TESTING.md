@@ -54,6 +54,10 @@ the screen looks fine.
 - A screenshot of the rider's own pass gives the trip "Boarding pass verified"
 - Someone else's pass, or a pass for another day, is refused with the reason
 
+**Feedback and admin dashboard** (`e2e/admin.spec.ts`)
+- A rider sends a problem report from Your trips; it shows on the admin dashboard with first name, page and phone type
+- Riders get no dashboard link and "page not found" at /admin; marking a report done moves it out of the new list
+
 **Prompts and pages** (`e2e/prompts.spec.ts`)
 - On a phone, Your trips shows the Home Screen sheet and the alerts card once, and remembers "Not now"
 - Privacy and Terms open without signing in

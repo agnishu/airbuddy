@@ -4,6 +4,7 @@ import {
   NotificationsSetting,
   SignOutButton,
 } from "@/components/Notifications";
+import { isAdminLogin } from "@/lib/admin";
 import { isProfileComplete, maskPhone, PROFILE_FIELDS } from "@/lib/profile";
 import { requireUser } from "@/lib/supabase/server";
 import { deleteAccount, saveProfile, signOut } from "./actions";
@@ -212,6 +213,24 @@ export default async function ProfilePage({
             <p>Logged in with {loginMethod(user)}. Wrong account?</p>
             <SignOutButton signOut={signOut} />
           </div>
+        )}
+
+        {complete && (
+          <Link href="/feedback?from=/profile" className="card flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="block font-medium">Report a problem or idea</span>
+              <span className="mt-1 block text-slate-600">Tell us what isn&apos;t working or what you&apos;d like next.</span>
+            </span>
+            <span className="text-sky-700" aria-hidden>
+              ›
+            </span>
+          </Link>
+        )}
+
+        {isAdminLogin(user, process.env.ADMIN_LOGINS) && (
+          <Link href="/admin" className="btn-secondary w-full">
+            Admin dashboard
+          </Link>
         )}
 
         {supportEmail && (

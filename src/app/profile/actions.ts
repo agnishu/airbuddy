@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { deliverPending } from "@/lib/push";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
+import { logError } from "@/lib/errorLog";
 
 const GENDERS = ["female", "male", "other", "undisclosed"];
 
@@ -70,7 +71,7 @@ export async function deleteAccount(formData: FormData) {
 
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) {
-    console.error("[profile] deleteUser failed:", error.message);
+    await logError("[profile] deleteUser failed:", error.message);
     redirect("/profile?error=delete#delete");
   }
   await supabase.auth.signOut();

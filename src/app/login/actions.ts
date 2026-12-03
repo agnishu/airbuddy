@@ -7,6 +7,7 @@ import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { passesBotCheck } from "@/lib/turnstile";
 import { checkCode, sendCode, VerifyNowError } from "@/lib/verifynow";
+import { logError } from "@/lib/errorLog";
 
 const CODE_VALID_MINUTES = 10;
 const MAX_SENDS_PER_NUMBER = 3; // per 15 minutes
@@ -45,7 +46,7 @@ export async function sendLoginCode(formData: FormData): Promise<SendResult> {
     db.from("phone_verifications").select("id", { count: "exact", head: true }).gte("created_at", minutesAgo(24 * 60)),
   ]);
   if ((today ?? 0) >= dailyLimit) {
-    console.error(`[login] Daily SMS limit of ${dailyLimit} reached. Raise OTP_DAILY_LIMIT if this is real traffic.`);
+    await logError(`[login] Daily SMS limit of ${dailyLimit} reached. Raise OTP_DAILY_LIMIT if this is real traffic.`);
     return { error: "Login by SMS is busy right now. Try again later, or continue with Google." };
   }
   if ((byNumber ?? 0) >= MAX_SENDS_PER_NUMBER || (byIp ?? 0) >= MAX_SENDS_PER_IP) {
@@ -69,7 +70,7 @@ export async function sendLoginCode(formData: FormData): Promise<SendResult> {
     .select("id")
     .single();
   if (error || !data) {
-    console.error("[login] Couldn't save the verification:", error?.message);
+    await logError("[login] Couldn't save the verification:", error?.message);
     return { error: "Couldn't send the code. Try again." };
   }
   return { requestId: data.id, mobile };
@@ -127,7 +128,7 @@ export async function verifyLoginCode(formData: FormData): Promise<{ error: stri
     options: { data: { phone: `+91${row.phone}` } },
   });
   if (linkError || !link.properties?.hashed_token) {
-    console.error("[login] generateLink failed:", linkError?.message);
+    await logError("[login] generateLink failed:", linkError?.message);
     return { error: "Couldn't log you in. Try again." };
   }
 
@@ -135,7 +136,7 @@ export async function verifyLoginCode(formData: FormData): Promise<{ error: stri
   const { error: sessionError } = await supabase.auth.verifyOtp({ type: "email", token_hash: link.properties.hashed_token });
   if (sessionError) {
     // Most often Supabase's "token verifications" rate limit (Authentication > Rate Limits): every login comes from the server's address.
-    console.error("[login] verifyOtp failed:", sessionError.status, sessionError.message);
+    await logError("[login] verifyOtp failed:", sessionError.status, sessionError.message);
     return { error: "Couldn't log you in. Try again." };
   }
 

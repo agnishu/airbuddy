@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { normalizeFlightNumber } from "@/lib/rideTime";
 import { parseFlights, type Flight } from "@/lib/flightParse";
 import { externalUrl } from "@/lib/externalUrl";
+import { logError } from "@/lib/errorLog";
 import { flightKey, isFresh, riderCacheMinutes } from "@/lib/flightCache";
 
 export type { Flight };
@@ -28,7 +29,7 @@ async function fetchFromApi(number: string, date: string) {
   if (res.status === 204 || res.status === 404) return [];
   if (!res.ok) {
     // 401/403: wrong key or not subscribed. 429: plan quota or rate limit used up.
-    console.error(`[flights] AeroDataBox returned HTTP ${res.status} for ${number} on ${date}`);
+    await logError(`[flights] AeroDataBox returned HTTP ${res.status} for ${number} on ${date}`);
     if (res.status === 429) throw new FlightLookupError("Flight lookup is busy right now. Enter the details by hand.");
     throw new FlightLookupError("Couldn't reach the flight service. Try again or enter the details by hand.");
   }
@@ -60,7 +61,7 @@ async function checkLimits(db: ReturnType<typeof createServiceClient>, userId: s
   ]);
   if ((month ?? 0) >= perMonth) {
     if (monthShare < 1) throw new FlightBudgetError("Flight re-checks have used their share of this month's lookups.");
-    console.error(`[flights] Monthly limit of ${perMonth} lookups reached. Raise FLIGHT_LOOKUPS_PER_MONTH after upgrading the plan.`);
+    await logError(`[flights] Monthly limit of ${perMonth} lookups reached. Raise FLIGHT_LOOKUPS_PER_MONTH after upgrading the plan.`);
     throw new FlightLookupError("Flight lookup is busy right now. Enter the details by hand.");
   }
   if ((mine ?? 0) >= perUser) {

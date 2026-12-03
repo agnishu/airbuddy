@@ -2,6 +2,7 @@ import "server-only";
 import { googleErrorReason } from "@/lib/googleErrors";
 import { areaCandidates, osmAreaCandidates, osmShortAddress } from "@/lib/placeAreas";
 import { externalUrl } from "@/lib/externalUrl";
+import { logError } from "@/lib/errorLog";
 
 const API = "https://places.googleapis.com/v1";
 
@@ -27,7 +28,7 @@ export async function autocomplete(input: string, sessionToken: string): Promise
   });
   if (!res.ok) {
     const { reason, hint, message } = googleErrorReason(await res.json().catch(() => null));
-    console.error(`[places] autocomplete returned HTTP ${res.status} ${reason}: ${hint}. Google says: ${message}`);
+    await logError(`[places] autocomplete returned HTTP ${res.status} ${reason}: ${hint}. Google says: ${message}`);
     // Riders see the short code too, so a screenshot is enough to diagnose setup problems.
     throw new PlacesError(`Address search isn't working right now (${reason}). Use your current location instead.`);
   }
@@ -60,7 +61,7 @@ export async function placeDetails(placeId: string, sessionToken?: string): Prom
   });
   if (!res.ok) {
     const { reason, hint, message } = googleErrorReason(await res.json().catch(() => null));
-    console.error(`[places] place details returned HTTP ${res.status} ${reason}: ${hint}. Google says: ${message}`);
+    await logError(`[places] place details returned HTTP ${res.status} ${reason}: ${hint}. Google says: ${message}`);
     throw new PlacesError("Couldn't load that address. Pick it again.");
   }
   const data = await res.json();
@@ -98,7 +99,7 @@ async function googleReverse(lat: number, lng: number): Promise<Located | null> 
     const data = await res.json();
     if (data.status !== "OK" || !data.results?.length) {
       // REQUEST_DENIED usually means the Geocoding API isn't enabled or billing isn't set up.
-      if (data.status !== "ZERO_RESULTS") console.error(`[places] Google reverse geocode: ${data.status} ${data.error_message ?? ""}`);
+      if (data.status !== "ZERO_RESULTS") await logError(`[places] Google reverse geocode: ${data.status} ${data.error_message ?? ""}`);
       return null;
     }
     type Result = { formatted_address: string; address_components: { long_name: string; types: string[] }[] };
@@ -107,7 +108,7 @@ async function googleReverse(lat: number, lng: number): Promise<Located | null> 
     const areas = areaCandidates(results.flatMap((r) => r.address_components.map((c) => ({ name: c.long_name, types: c.types }))));
     return { address: results[0].formatted_address, area: areas[0] ?? "", areas, source: "google" };
   } catch (e) {
-    console.error("[places] Google reverse geocode failed:", e instanceof Error ? e.message : e);
+    await logError("[places] Google reverse geocode failed:", e instanceof Error ? e.message : e);
     return null;
   }
 }
@@ -130,7 +131,7 @@ async function osmReverse(lat: number, lng: number): Promise<Located | null> {
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
-      console.error(`[places] OpenStreetMap reverse geocode returned HTTP ${res.status}`);
+      await logError(`[places] OpenStreetMap reverse geocode returned HTTP ${res.status}`);
       return null;
     }
     const data = await res.json();
@@ -138,7 +139,7 @@ async function osmReverse(lat: number, lng: number): Promise<Located | null> {
     const areas = osmAreaCandidates(data.address);
     return { address: osmShortAddress(data.address, data.display_name ?? ""), area: areas[0] ?? "", areas, source: "osm" };
   } catch (e) {
-    console.error("[places] OpenStreetMap reverse geocode failed:", e instanceof Error ? e.message : e);
+    await logError("[places] OpenStreetMap reverse geocode failed:", e instanceof Error ? e.message : e);
     return null;
   }
 }
