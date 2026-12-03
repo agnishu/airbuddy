@@ -5,7 +5,8 @@ export const metadata = { title: "Terms · Airbuddy" };
 export default function TermsPage() {
   return (
     <Prose title="Terms">
-      <p>This is a starting draft. Have it reviewed by a lawyer before public launch.</p>
+      <p className="text-xs text-slate-500">Last updated 3 December 2026</p>
+      <p>These terms cover the Airbuddy website and Android app.</p>
       <h2>Airbuddy doesn&apos;t provide rides</h2>
       <p>
         Airbuddy helps travellers find each other. You book and pay for the cab yourselves, and you decide whether to share a

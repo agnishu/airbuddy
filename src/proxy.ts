@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 
-const publicPaths = ["/", "/login", "/auth/callback", "/privacy", "/terms"];
+const publicPaths = ["/", "/login", "/auth/callback", "/privacy", "/terms", "/delete-account"];
 
 // Refreshes the Supabase session cookie on every request and keeps
 // signed-out visitors on public pages.
@@ -44,5 +44,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon|apple-icon|manifest.webmanifest|sw\\.js|.*\\.(?:svg|png|jpg|webp|wasm|mjs)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|\\.well-known|favicon.ico|icon|apple-icon|manifest.webmanifest|sw\\.js|.*\\.(?:svg|png|jpg|webp|wasm|mjs)$).*)"],
 };

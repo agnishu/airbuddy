@@ -99,7 +99,9 @@ export function checkConfig(env: Env): ConfigCheck[] {
   if (site && production && !site.replace(/\/+$/, "").endsWith(`//${production}`))
     add("Site", "NEXT_PUBLIC_SITE_URL", "warn", `Set to ${site}, but the live address is https://${production}. Links in alerts may point to the old address.`);
   if (!has(env, "NEXT_PUBLIC_SUPPORT_EMAIL"))
-    add("Site", "NEXT_PUBLIC_SUPPORT_EMAIL", "warn", "Not set, so the Profile page shows no email for help.");
+    add("Site", "NEXT_PUBLIC_SUPPORT_EMAIL", "warn", "Not set, so Profile, Privacy and Delete account pages show no email for help. Google Play needs a contact.");
+  if (!has(env, "ANDROID_CERT_FINGERPRINTS"))
+    add("Site", "ANDROID_CERT_FINGERPRINTS", "ok", "Not set. Fine until the app is on Google Play; then add the Play app signing SHA-256 so the Play Store app opens without a browser bar.");
   if (!has(env, "NEXT_PUBLIC_UPI_ID")) add("Site", "NEXT_PUBLIC_UPI_ID", "warn", "Not set, so the donation card is hidden.");
   if (!has(env, "NEXT_PUBLIC_OLA_XAPP_TOKEN")) add("Site", "NEXT_PUBLIC_OLA_XAPP_TOKEN", "ok", "Not set, so only the Uber button shows. Fine until Ola gives a partner token.");
 
