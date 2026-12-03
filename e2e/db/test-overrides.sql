@@ -17,4 +17,4 @@ $$;
 
 -- A clean start: removing the logins removes their profiles, trips, requests and chats too.
 delete from auth.users;
-truncate public.phone_verifications, public.flight_cache, public.flight_lookups;
+truncate public.phone_verifications, public.flight_cache, public.flight_lookups, public.flight_fetch_claims;
