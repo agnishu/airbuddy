@@ -122,6 +122,12 @@ export default async function TripsPage() {
         <Link href="/trips/new" className="btn-primary w-full">
           {trips.length === 0 ? "Add your flight" : "Add another trip"}
         </Link>
+        <p className="pt-2 text-center text-sm text-slate-500">
+          Something not working, or an idea?{" "}
+          <Link href="/feedback?from=/trips" className="font-medium text-sky-700 underline">
+            Tell us
+          </Link>
+        </p>
       </main>
     </>
   );

@@ -56,6 +56,10 @@ hosted on Vercel.
    built in). Riders get alerts for new matches, requests, replies, chat messages, plans and cancellations. On iPhone, alerts
    only work after the rider adds the app to the Home Screen; the app shows them how. Send errors appear in the Vercel logs as `[push]`.
 7. **Vercel**: import the GitHub repository, add the variables from `.env.example`, and deploy.
+8. **Admin dashboard** (`/admin`): set `ADMIN_LOGINS` to the owner's 10-digit mobile number and/or Google email,
+   comma-separated. Those accounts see an "Admin dashboard" button on Profile: usage, SMS and flight-lookup limits,
+   problems and ideas riders send from the app, errors and crashes (kept 30 days), safety reports, background jobs and a
+   check of these settings that never shows their values. Everyone else gets "page not found".
 
 Without the flight or maps keys the app still works: riders enter flight details by hand and use their current location.
 

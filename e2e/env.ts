@@ -2,6 +2,9 @@ import { execSync } from "node:child_process";
 
 export const APP_PORT = 3100;
 export const MOCK_PORT = 4010;
+/** The one number allowed into the admin dashboard in tests. */
+export const ADMIN_PHONE = "9000000001";
+
 export const APP_URL = `http://127.0.0.1:${APP_PORT}`;
 
 /** The local Supabase that `npx supabase start` runs (API, keys and database URL). */
@@ -53,5 +56,6 @@ export const appEnv: Record<string, string> = {
   NEXT_PUBLIC_UBER_CLIENT_ID: "",
   NEXT_PUBLIC_OLA_XAPP_TOKEN: "",
   NEXT_PUBLIC_SUPPORT_EMAIL: "",
+  ADMIN_LOGINS: ADMIN_PHONE,
   NEXT_TELEMETRY_DISABLED: "1",
 };

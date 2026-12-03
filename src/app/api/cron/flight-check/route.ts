@@ -5,6 +5,7 @@ import { checkResult, dueStage, type RecheckTrip } from "@/lib/flightRecheck";
 import { deliverPending } from "@/lib/push";
 import { supabaseSecretKey } from "@/lib/supabase/env";
 import { createServiceClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/errorLog";
 
 // Supabase pg_cron calls this every 15 minutes (see the flight_check_schedule migration).
 // Re-checks flights on upcoming trips and moves pickups or alerts riders when a flight changes.
@@ -43,7 +44,7 @@ async function run(request: Request) {
     .gte("ride_time", new Date(now.getTime() - 3_600_000).toISOString())
     .order("ride_time");
   if (error) {
-    console.error("[flight-check] couldn't load trips:", error.message);
+    await logError("[flight-check] couldn't load trips:", error.message);
     return NextResponse.json({ error: "Couldn't load trips." }, { status: 500 });
   }
 
@@ -65,7 +66,7 @@ async function run(request: Request) {
     } catch (e) {
       if (!(e instanceof FlightLookupError)) throw e;
       // These trips stay due, so the next run tries again.
-      console.error(`[flight-check] ${number} on ${date}: ${e.message}`);
+      await logError(`[flight-check] ${number} on ${date}: ${e.message}`);
       counts.skipped++;
       if (e instanceof FlightBudgetError) break;
       continue;
@@ -80,7 +81,7 @@ async function run(request: Request) {
         p_flight_time: result.flightTime,
       });
       if (applyError) {
-        console.error(`[flight-check] apply failed for trip ${trip.id}:`, applyError.message);
+        await logError(`[flight-check] apply failed for trip ${trip.id}:`, applyError.message);
         continue;
       }
       counts.trips++;

@@ -1,0 +1,108 @@
+import { parseTestNumbers } from "./phone.ts";
+
+export type CheckStatus = "error" | "warn" | "ok";
+
+export type ConfigCheck = {
+  area: string;
+  /** The Vercel environment variable(s) to change. */
+  setting: string;
+  status: CheckStatus;
+  /** Plain-language state and what to do. Never contains a secret value. */
+  note: string;
+};
+
+type Env = Record<string, string | undefined>;
+
+const has = (env: Env, ...names: string[]) => names.some((n) => Boolean(env[n]?.trim()));
+
+/** The flight API's free plan allows about 200 lookups a month; Pro allows about 2,400. */
+export const FREE_FLIGHT_LIMIT = 200;
+const DEFAULT_FLIGHT_LIMIT = 180;
+const DEFAULT_OTP_LIMIT = 500;
+const PHONE_EMAIL_DOMAIN = "phone.airbuddy.app";
+
+/**
+ * Checks the app's settings (Vercel environment variables) for anything missing, left on a test
+ * value, or out of step. Only names and safe values (limits, public addresses) are ever shown.
+ */
+export function checkConfig(env: Env): ConfigCheck[] {
+  const checks: ConfigCheck[] = [];
+  const add = (area: string, setting: string, status: CheckStatus, note: string) => checks.push({ area, setting, status, note });
+
+  // Database
+  if (!has(env, "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_NISHSUPABASE_URL"))
+    add("Database", "NEXT_PUBLIC_SUPABASE_URL", "error", "Missing. The app can't reach its database.");
+  if (!has(env, "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "NISHSUPABASE_SECRET_KEY", "NISHSUPABASE_SERVICE_ROLE_KEY"))
+    add("Database", "SUPABASE_SECRET_KEY", "error", "Missing. Phone login, flight lookups and alerts won't work.");
+  else add("Database", "Supabase keys", "ok", "Set.");
+
+  // Login
+  if (!has(env, "VERIFYNOW_CUSTOMER_ID") || !has(env, "VERIFYNOW_PASSWORD"))
+    add("Login", "VERIFYNOW_CUSTOMER_ID, VERIFYNOW_PASSWORD", "error", "Missing. Login codes can't be sent by SMS.");
+  else add("Login", "VerifyNow SMS", "ok", "Set.");
+
+  const testNumbers = parseTestNumbers(env.OTP_TEST_NUMBERS).size;
+  if (testNumbers > 0)
+    add(
+      "Login",
+      "OTP_TEST_NUMBERS",
+      "warn",
+      `${testNumbers} test ${testNumbers === 1 ? "number logs" : "numbers log"} in with a fixed code and no SMS. Delete this setting before launch.`,
+    );
+
+  const otpLimit = Number(env.OTP_DAILY_LIMIT) || DEFAULT_OTP_LIMIT;
+  add("Login", "OTP_DAILY_LIMIT", "ok", `${otpLimit} SMS codes a day across everyone${has(env, "OTP_DAILY_LIMIT") ? "" : " (default)"}.`);
+
+  const turnstilePublic = has(env, "NEXT_PUBLIC_TURNSTILE_SITE_KEY");
+  const turnstileSecret = has(env, "TURNSTILE_SECRET_KEY");
+  if (!turnstilePublic && !turnstileSecret)
+    add("Login", "NEXT_PUBLIC_TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY", "warn", "Bot check is off, so scripts could request SMS codes and run up the bill.");
+  else if (turnstilePublic !== turnstileSecret)
+    add(
+      "Login",
+      turnstileSecret ? "NEXT_PUBLIC_TURNSTILE_SITE_KEY" : "TURNSTILE_SECRET_KEY",
+      "error",
+      turnstileSecret ? "Missing while the secret key is set: nobody can pass the bot check, so SMS login is blocked." : "Missing while the site key is set: the bot check isn't actually checked.",
+    );
+  else add("Login", "Turnstile bot check", "ok", "Set.");
+
+  if (has(env, "PHONE_LOGIN_EMAIL_DOMAIN") && env.PHONE_LOGIN_EMAIL_DOMAIN!.trim() !== PHONE_EMAIL_DOMAIN)
+    add("Login", "PHONE_LOGIN_EMAIL_DOMAIN", "warn", `Set to something other than ${PHONE_EMAIL_DOMAIN}. Existing phone users would get new, empty accounts. Delete it unless that's intended.`);
+
+  // Flights
+  if (!has(env, "RAPIDAPI_KEY")) add("Flights", "RAPIDAPI_KEY", "error", "Missing. Riders must type flight details by hand.");
+  const flightLimit = Number(env.FLIGHT_LOOKUPS_PER_MONTH) || DEFAULT_FLIGHT_LIMIT;
+  if (flightLimit <= FREE_FLIGHT_LIMIT)
+    add(
+      "Flights",
+      "FLIGHT_LOOKUPS_PER_MONTH",
+      "warn",
+      `${flightLimit} lookups a month, the free-plan level. After upgrading AeroDataBox to Pro ($8/month), set it to 2400.`,
+    );
+  else add("Flights", "FLIGHT_LOOKUPS_PER_MONTH", "ok", `${flightLimit} lookups a month.`);
+
+  // Maps
+  if (!has(env, "GOOGLE_MAPS_API_KEY"))
+    add("Maps", "GOOGLE_MAPS_API_KEY", "error", "Missing. Address search won't work; current location falls back to OpenStreetMap.");
+  else add("Maps", "GOOGLE_MAPS_API_KEY", "ok", "Set.");
+
+  // Alerts and background jobs
+  if (!has(env, "NEXT_PUBLIC_VAPID_PUBLIC_KEY") || !has(env, "VAPID_PRIVATE_KEY"))
+    add("Alerts", "NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY", "error", "Missing. Phone notifications aren't sent.");
+  else add("Alerts", "Notification keys", "ok", "Set.");
+  if (!has(env, "CRON_SECRET"))
+    add("Alerts", "CRON_SECRET", "error", "Missing. The 15-minute flight delay re-check can't run.");
+
+  // Site
+  const site = env.NEXT_PUBLIC_SITE_URL?.trim();
+  const production = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (site && production && !site.replace(/\/+$/, "").endsWith(`//${production}`))
+    add("Site", "NEXT_PUBLIC_SITE_URL", "warn", `Set to ${site}, but the live address is https://${production}. Links in alerts may point to the old address.`);
+  if (!has(env, "NEXT_PUBLIC_SUPPORT_EMAIL"))
+    add("Site", "NEXT_PUBLIC_SUPPORT_EMAIL", "warn", "Not set, so the Profile page shows no email for help.");
+  if (!has(env, "NEXT_PUBLIC_UPI_ID")) add("Site", "NEXT_PUBLIC_UPI_ID", "warn", "Not set, so the donation card is hidden.");
+  if (!has(env, "NEXT_PUBLIC_OLA_XAPP_TOKEN")) add("Site", "NEXT_PUBLIC_OLA_XAPP_TOKEN", "ok", "Not set, so only the Uber button shows. Fine until Ola gives a partner token.");
+
+  const order: Record<CheckStatus, number> = { error: 0, warn: 1, ok: 2 };
+  return checks.sort((a, b) => order[a.status] - order[b.status]);
+}
