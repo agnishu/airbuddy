@@ -12,7 +12,18 @@ declare global {
 
 const RESEND_SECONDS = 60;
 
-export function PhoneLogin({ next, siteKey }: { next: string; siteKey?: string }) {
+export function PhoneLogin({
+  next,
+  siteKey,
+  verifyAction = verifyLoginCode,
+  label = "Mobile number",
+}: {
+  next: string;
+  siteKey?: string;
+  /** What to do with a correct code: log in (default), or add the number to the signed-in account. */
+  verifyAction?: (formData: FormData) => Promise<{ error: string }>;
+  label?: string;
+}) {
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
   const [sentTo, setSentTo] = useState("");
@@ -45,7 +56,7 @@ export function PhoneLogin({ next, siteKey }: { next: string; siteKey?: string }
   function verify(formData: FormData) {
     setError(null);
     start(async () => {
-      const result = await verifyLoginCode(formData);
+      const result = await verifyAction(formData);
       if (result?.error) setError(result.error);
     });
   }
@@ -58,7 +69,7 @@ export function PhoneLogin({ next, siteKey }: { next: string; siteKey?: string }
       <form ref={phoneForm} action={send} className={step === "phone" ? "space-y-4" : "hidden"}>
         <div>
           <label className="label" htmlFor="phone">
-            Mobile number
+            {label}
           </label>
           <div className="flex gap-2">
             <span className="field w-auto shrink-0 bg-slate-100 text-slate-600">+91</span>

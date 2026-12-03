@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { deliverPending } from "@/lib/push";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
 import { logError } from "@/lib/errorLog";
+import { redeemPhoneCode } from "@/lib/phoneCode";
 
 const GENDERS = ["female", "male", "other", "undisclosed"];
 
@@ -76,4 +77,53 @@ export async function deleteAccount(formData: FormData) {
   }
   await supabase.auth.signOut();
   redirect("/?deleted=1");
+}
+
+/**
+ * Adds a mobile number to an account made with Google, once the rider proves it with an SMS code,
+ * so logging in with that number reaches this same account. If the number already has its own
+ * Airbuddy account with nothing in it, that empty account is removed; one with trips is left alone.
+ */
+export async function verifyAddPhone(formData: FormData): Promise<{ error: string }> {
+  const { supabase, user } = await requireUser();
+  const checked = await redeemPhoneCode(String(formData.get("requestId") ?? ""), String(formData.get("code") ?? ""));
+  if ("error" in checked) return checked;
+  const admin = createServiceClient();
+
+  const { data: mine } = await admin.from("phone_logins").select("phone").eq("user_id", user.id).maybeSingle();
+  if (mine && mine.phone !== checked.phone) return { error: "Your account already has a mobile number." };
+
+  if (!mine) {
+    const { data: owner } = await admin.from("phone_logins").select("user_id").eq("phone", checked.phone).maybeSingle();
+    if (owner) {
+      const [{ count: trips }, { data: other }] = await Promise.all([
+        admin.from("trips").select("id", { count: "exact", head: true }).eq("user_id", owner.user_id),
+        admin.from("profiles").select("paused").eq("id", owner.user_id).maybeSingle(),
+      ]);
+      if ((trips ?? 0) > 0 || other?.paused) {
+        return {
+          error:
+            "This number already has its own Airbuddy account with trips in it. To keep just one account, log in with the number, delete that account from Profile, then add the number here again.",
+        };
+      }
+      // The rider just proved the number is theirs, and that account has nothing in it.
+      const { data: files } = await admin.storage.from("avatars").list(owner.user_id, { limit: 100 });
+      if (files?.length) await admin.storage.from("avatars").remove(files.map((f) => `${owner.user_id}/${f.name}`));
+      const { error } = await admin.auth.admin.deleteUser(owner.user_id);
+      if (error) {
+        await logError("[profile] Couldn't remove the empty phone account:", error.message);
+        return { error: "Couldn't add the number. Try again." };
+      }
+    }
+    const { error } = await admin.from("phone_logins").insert({ phone: checked.phone, user_id: user.id });
+    if (error) {
+      await logError("[profile] Couldn't save the added number:", error.message);
+      return { error: "Couldn't add the number. Try again." };
+    }
+  }
+
+  await admin.auth.admin.updateUserById(user.id, { user_metadata: { phone: `+91${checked.phone}` } });
+  // Picks up the number in the login token right away.
+  await supabase.auth.refreshSession();
+  redirect("/profile?added=phone");
 }

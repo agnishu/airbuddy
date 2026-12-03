@@ -1,5 +1,5 @@
 import { OTP_CODE } from "./fixtures";
-import { expect, logIn, newPhone, newPhoneSession, ready, setUpProfile, test } from "./helpers";
+import { addTripToAirport, deleteGoogleRider, expect, logIn, newGoogleSession, newPhone, newPhoneSession, ready, setUpProfile, test } from "./helpers";
 
 test.describe("Landing page and sign-up", () => {
   test("a new visitor on a phone is offered the Home Screen first, then reaches login", async ({ browser }) => {
@@ -69,7 +69,60 @@ test.describe("Profile", () => {
     await expect(page.getByText("Meera Iyer")).toBeVisible();
     await expect(page.getByText("Woman", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
-    await expect(page.getByText(`Logged in with your mobile number +91 ${phone.slice(0, 2)}xxx xx${phone.slice(7)}`)).toBeVisible();
+    // Ways to log in: the masked number is there, and Google can be linked.
+    await expect(page.getByRole("heading", { name: "Ways to log in" })).toBeVisible();
+    await expect(page.getByText(`+91 ${phone.slice(0, 2)}xxx xx${phone.slice(7)}`)).toBeVisible();
+    await expect(page.getByText("Not linked")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Link your Google account" })).toBeVisible();
+    await expect(page.getByLabel("Add your mobile number")).toHaveCount(0);
+  });
+
+  test("a Google rider adds their number with a code, and the number then logs in to the same account", async ({ browser }) => {
+    const phone = newPhone();
+    const email = `rider-${phone}@gmail.test`;
+    // Someone tried the number once before, so it already has an empty account: it gets folded in.
+    const first = await newPhoneSession(browser);
+    await logIn(first.page, phone);
+    await expect(first.page).toHaveURL(/\/profile/);
+    await first.context.close();
+
+    const { page, errors, context } = await newGoogleSession(browser, email);
+    await page.goto("/profile");
+    await setUpProfile(page, { name: "Divya Rao", gender: "Woman" });
+    await page.goto("/profile");
+    await ready(page, "#phone");
+    await page.getByLabel("Add your mobile number").fill(phone);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await page.getByLabel("Code").fill(OTP_CODE);
+    await expect(page.getByText("Mobile number added.")).toBeVisible();
+    await expect(page.getByText(`+91 ${phone.slice(0, 2)}xxx xx${phone.slice(7)}`)).toBeVisible();
+
+    // Logging in with the number now reaches the Google account, profile and all.
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await logIn(page, phone);
+    await expect(page).toHaveURL(/\/trips$/);
+    await page.goto("/profile");
+    await expect(page.getByText("Divya Rao")).toBeVisible();
+    expect(errors).toEqual([]);
+    await context.close();
+    await deleteGoogleRider(email);
+  });
+
+  test("a number that already has an account with trips can't be added to another account", async ({ rider, browser }) => {
+    const owner = await rider({ name: "Rahul Nair" });
+    await addTripToAirport(owner.page, { search: "80 Feet", suggestion: "80 Feet Road" });
+    const email = `rider-${owner.phone}@gmail.test`;
+    const { page, context } = await newGoogleSession(browser, email);
+    await page.goto("/profile");
+    await setUpProfile(page, { name: "Rahul Nair", gender: "Man" });
+    await page.goto("/profile");
+    await ready(page, "#phone");
+    await page.getByLabel("Add your mobile number").fill(owner.phone);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await page.getByLabel("Code").fill(OTP_CODE);
+    await expect(page.getByText("This number already has its own Airbuddy account with trips in it.", { exact: false })).toBeVisible();
+    await context.close();
+    await deleteGoogleRider(email);
   });
 
   test("signing out and back in keeps the profile", async ({ rider }) => {

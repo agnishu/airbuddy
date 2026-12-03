@@ -27,7 +27,10 @@ the screen looks fine.
 - A new rider must add a photo, name, gender and the 18+ consent before using the app
 
 **Profile**
-- Name and gender are locked once set; the masked login number is shown
+- Name and gender are locked once set; "Ways to log in" shows the masked number and offers to link Google
+- A rider who signed up without a number (as with Google) adds one with an SMS code; an empty account the number
+  already had is folded in, and logging in with the number then reaches the same account
+- A number that already has an account with trips can't be added to another account
 - Signing out and back in goes straight to Your trips
 - Deleting the account removes it; the same number then starts from scratch
 
