@@ -58,6 +58,11 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   // Bela sees the messages and proposes a plan.
   await bela.page.goto(chatUrl);
   await expect(bela.page.getByText("I'm near Sony World, see you at 7:30?")).toBeVisible();
+  // Message times are in the rider's own time zone (India here), not the server's UTC.
+  const sentAt = bela.page.locator("p", { hasText: "see you at 7:30?" }).locator("+ span time");
+  const iso = await sentAt.getAttribute("datetime");
+  const local = await bela.page.evaluate((i) => new Date(i!).toLocaleString(undefined, { hour: "numeric", minute: "2-digit" }), iso);
+  await expect(sentAt).toHaveText(local);
   await bela.page.getByRole("button", { name: "Propose a ride plan" }).click();
   await bela.page.getByLabel("Pickup point").fill("Sony World signal, near the bus stop");
   await bela.page.getByLabel("Who books the cab?").selectOption({ label: "Asha" });
