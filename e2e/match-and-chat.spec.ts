@@ -110,6 +110,8 @@ test("a declined request tells the asker, and riders far apart don't match", asy
   await expect(dinesh.page.getByRole("heading", { name: "1 match" })).toBeVisible();
   await expect(dinesh.page.getByText("Gautam")).toHaveCount(0); // Whitefield is about 12 km away
   await dinesh.page.locator(".card", { hasText: "Chetan" }).getByRole("button", { name: "Ask to share" }).click();
+  // Wait until the request is saved; reloading Chetan's page sooner can show it without the request.
+  await expect(dinesh.page.getByText(/Request sent\. Chetan has until/)).toBeVisible();
 
   await chetan.page.reload();
   await chetan.page.getByRole("button", { name: "Decline" }).click();
