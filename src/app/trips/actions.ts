@@ -10,6 +10,7 @@ import { findAirport, placeDetails, PlacesError, reverseGeocode } from "@/lib/pl
 import { kerbsideTime, normalizeFlightNumber, type Direction } from "@/lib/rideTime";
 import { checkBoardingPass, type PassCheck } from "@/lib/boardingPass";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
+import { logError } from "@/lib/errorLog";
 
 export async function getPlace(placeId: string, sessionToken: string) {
   await requireUser();
@@ -150,16 +151,37 @@ export async function cancelTrip(tripId: string) {
   redirect("/trips");
 }
 
-export async function requestMatch(fromTripId: string, toTripId: string) {
-  const { supabase } = await requireUser();
+/**
+ * Riders tick a short safety note before they first ask to share or accept a request.
+ * Returns an error to show when they haven't. If the database isn't updated yet, nobody is blocked.
+ */
+async function checkSafetyNote(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], userId: string, formData?: FormData) {
+  if (formData?.get("safety_ack") === "1") {
+    const { error } = await supabase.rpc("acknowledge_safety");
+    if (error) await logError("[safety] acknowledge_safety failed:", error.message);
+    return null;
+  }
+  const { data, error } = await supabase.from("profiles").select("safety_ack_at").eq("id", userId).single();
+  if (error || data?.safety_ack_at) return null;
+  return "Please read the safety note first.";
+}
+
+export async function requestMatch(fromTripId: string, toTripId: string, formData?: FormData) {
+  const { supabase, user } = await requireUser();
+  const needsNote = await checkSafetyNote(supabase, user.id, formData);
+  if (needsNote) redirect(`/trips/${fromTripId}?error=${encodeURIComponent(needsNote)}`);
   const { error } = await supabase.rpc("request_match", { p_from_trip_id: fromTripId, p_to_trip_id: toTripId });
   if (error) redirect(`/trips/${fromTripId}?error=${encodeURIComponent(friendlyError(error.message))}`);
   after(deliverPending);
   revalidatePath(`/trips/${fromTripId}`);
 }
 
-export async function respondToRequest(tripId: string, requestId: string, accept: boolean) {
-  const { supabase } = await requireUser();
+export async function respondToRequest(tripId: string, requestId: string, accept: boolean, formData?: FormData) {
+  const { supabase, user } = await requireUser();
+  if (accept) {
+    const needsNote = await checkSafetyNote(supabase, user.id, formData);
+    if (needsNote) redirect(`/trips/${tripId}?error=${encodeURIComponent(needsNote)}`);
+  }
   const { error } = await supabase.rpc("respond_to_request", { p_request_id: requestId, p_accept: accept });
   if (error) redirect(`/trips/${tripId}?error=${encodeURIComponent(friendlyError(error.message))}`);
   after(deliverPending);

@@ -9,6 +9,7 @@ import { Chat, type Message, type Plan } from "./Chat";
 import { blockRider, cancelRide, reportRider } from "./actions";
 import { Donation } from "./Donation";
 import { SafetyMenu } from "./SafetyMenu";
+import { ShareTrip, type ShareDetails } from "./ShareTrip";
 
 type Details = {
   status: RequestStatus;
@@ -42,7 +43,7 @@ function hasPassed(iso: string) {
 
 export default async function ChatPage({ params, searchParams }: PageProps<"/chat/[id]">) {
   const { id } = await params;
-  const { report } = await searchParams;
+  const { report, safety } = await searchParams;
   const { supabase, user } = await requireUser();
 
   // Messages are only readable by the two riders (row-level security), so they can load alongside the details.
@@ -59,6 +60,16 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
       : { data: null };
 
   const rideTimePassed = hasPassed(booking?.plan?.time ?? details.my_ride_time);
+  const shareDetails: ShareDetails = {
+    partnerName: details.partner_first_name,
+    partnerArea: details.partner_area,
+    toAirport: details.direction === "to_airport",
+    airport: booking?.airport_name ?? `${details.airport_iata} airport`,
+    pickup: booking?.plan?.pickup ?? null,
+    time: booking?.plan?.time ?? details.my_ride_time,
+    driver: booking?.driver_details ?? null,
+    link: booking?.booking_link ?? null,
+  };
 
   return (
     <>
@@ -68,18 +79,9 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
         right={
           open ? (
             <SafetyMenu
-              details={{
-                partnerName: details.partner_first_name,
-                partnerArea: details.partner_area,
-                toAirport: details.direction === "to_airport",
-                airport: booking?.airport_name ?? `${details.airport_iata} airport`,
-                pickup: booking?.plan?.pickup ?? null,
-                time: booking?.plan?.time ?? details.my_ride_time,
-                driver: booking?.driver_details ?? null,
-                link: booking?.booking_link ?? null,
-              }}
+              details={shareDetails}
               confirmed={details.status === "confirmed"}
-              startOpen={report === "1"}
+              startOpen={report === "1" || safety === "1"}
               cancelRide={cancelRide.bind(null, id)}
               blockRider={blockRider.bind(null, id)}
               reportRider={reportRider.bind(null, id)}
@@ -109,8 +111,8 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
                   Pickup at {booking.plan.pickup}, <LocalTime iso={booking.plan.time} />
                 </p>
               ) : null}
-              <p className="mt-1 text-xs text-emerald-800">Tap Safety at the top to share your trip with someone you trust.</p>
             </div>
+            <SafetyNote name={details.partner_first_name} details={shareDetails} />
             {booking && (
               <Booking
                 requestId={id}
@@ -159,5 +161,30 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
 
       </main>
     </>
+  );
+}
+
+/** Pinned at the top of a confirmed ride: what to check when you meet, and sharing with family. */
+function SafetyNote({ name, details }: { name: string; details: ShareDetails }) {
+  return (
+    <section className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" aria-labelledby="safety-note">
+      <h2 id="safety-note" className="flex items-center gap-1.5 font-semibold">
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z" />
+        </svg>
+        Stay safe with {name}
+      </h2>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>
+          {name} is someone you met on Airbuddy. We check phone numbers and boarding passes, but we can&apos;t promise who anyone is.
+        </li>
+        <li>When you meet, check {name} looks like their photo before you get in.</li>
+        <li>
+          It&apos;s your call. If anything feels off, you don&apos;t have to share. Cancel from Safety at the top, no reason needed.
+        </li>
+        <li>Share your live location with family or a friend until you reach.</li>
+      </ul>
+      <ShareTrip details={details} />
+    </section>
   );
 }

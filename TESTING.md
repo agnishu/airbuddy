@@ -45,11 +45,11 @@ the screen looks fine.
 
 **Matching, chat and the ride** (`e2e/match-and-chat.spec.ts`)
 - Two riders 300 m apart on the same flight match; the card shows area, distance, timing and party, never a surname
-- Ask to share → the other rider sees "Someone wants to share" → Accept and chat
+- Ask to share → the other rider sees "Someone wants to share" → Accept and chat; the first time, each must tick the "Before you share a ride" safety note
 - Chat: quick reply and typed message (with the Android Chrome crash from PR #20 reproduced, so it can't come back)
 - Propose a plan → accept → "Ride confirmed" for both
 - "I'll book it" → Book on Uber link → share the driver → the other rider sees it
-- Donation card with the UPI ID after booking; Safety menu in the chat
+- "Stay safe with …" note pinned in a confirmed ride; donation card with the UPI ID after booking; Safety menu in the chat, also opened by the reminder link (?safety=1)
 - A declined request tells the asker; riders 12 km apart don't match
 - Same-gender matching is on by default for women and hides riders of another gender
 
