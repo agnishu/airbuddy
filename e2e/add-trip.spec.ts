@@ -10,6 +10,15 @@ test.describe("Adding a trip", () => {
     // Looked up by itself after a pause in typing.
     await expect(page.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
     await expect(page.getByText(/Departs .*Terminal 1 at /)).toBeVisible();
+    // One flight: shown as found, and the rider is taken straight to the address.
+    const card = page.getByRole("group", { name: "Your flight" });
+    await expect(card.getByText("Flight found")).toBeVisible();
+    await expect(page.getByLabel("Pickup address")).toBeFocused();
+    // Tapping the card also moves on; "Change" goes back to the flight number.
+    await card.getByRole("button", { name: "Change" }).click();
+    await expect(page.getByLabel("Flight number")).toBeFocused();
+    await card.getByText("IndiGo 6E2131: BLR → DEL").click();
+    await expect(page.getByLabel("Pickup address")).toBeFocused();
     // 10:00 departure → leave home 2.5 hours earlier.
     await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:30`);
 
@@ -49,7 +58,16 @@ test.describe("Adding a trip", () => {
     await page.getByRole("button", { name: "Find ride buddies" }).click();
     await expect(page.getByText("Choose which route of the flight you're on.")).toBeVisible();
 
-    await page.getByLabel(/Bengaluru \(BLR\) → Delhi \(DEL\)/).check();
+    // The list folds away once a route is picked, so it is tapped rather than "checked".
+    await page.getByLabel(/Bengaluru \(BLR\) → Delhi \(DEL\)/).click();
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T03:30`);
+    // The list folds into the chosen route; "Change route" opens it again.
+    const card = page.getByRole("group", { name: "Your flight" });
+    await expect(card.getByText("Your route")).toBeVisible();
+    await expect(page.getByText("This flight number flies more than one route that day")).toHaveCount(0);
+    await card.getByRole("button", { name: "Change route" }).click();
+    await page.getByLabel(/Bengaluru \(BLR\) → Delhi \(DEL\)/).click();
+    await expect(card.getByText("Your route")).toBeVisible();
     await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T03:30`);
     await page.getByRole("button", { name: "Find ride buddies" }).click();
     await tickSafetyNote(page);

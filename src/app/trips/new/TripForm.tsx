@@ -30,6 +30,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const [flightDate, setFlightDate] = useState(today);
   const [flights, setFlights] = useState<Flight[] | null>(null);
   const [legIndex, setLegIndex] = useState<number | null>(null);
+  // A rider who picked a route can reopen the list with "Change route".
+  const [pickingLeg, setPickingLeg] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
   const [manual, setManual] = useState(false);
@@ -50,10 +52,50 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const toAirport = direction === "to_airport";
   const flight = legIndex === null ? undefined : flights?.[legIndex];
   const flightEnd = flight ? (toAirport ? flight.departure : flight.arrival) : null;
+  const showLegChoice = !!flights && flights.length > 1 && (!flight || pickingLeg);
+
+  /**
+   * Once the flight is settled, take the rider to the next thing to fill in: the address box, or
+   * (if that's done) the leave-by time. Runs after React has drawn the form, so the field is there.
+   * `onlyIfIdle` skips it when the rider has meanwhile moved on to another field, so we never
+   * pull them away from something they're typing.
+   */
+  function goToNextField({ onlyIfIdle = false } = {}) {
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (onlyIfIdle && active && active !== document.body && active.id !== "flight") return;
+      const next =
+        document.getElementById("address") ??
+        document.getElementById("leave") ??
+        document.getElementById("address-label");
+      if (!next) return;
+      next.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (next instanceof HTMLInputElement) next.focus({ preventScroll: true });
+      else (active as HTMLElement | null)?.blur?.();
+    }, 50);
+  }
+
+  function pickLeg(i: number) {
+    const f = flights?.[i];
+    if (!f) return;
+    setLegIndex(i);
+    setPickingLeg(false);
+    applyFlightTime(toAirport ? f.departure.time : f.arrival.time);
+    goToNextField();
+  }
+
+  /** "Change" on the flight card: back to the flight number, ready to retype. */
+  function changeFlight() {
+    const input = document.getElementById("flight") as HTMLInputElement | null;
+    input?.scrollIntoView({ behavior: "smooth", block: "center" });
+    input?.focus({ preventScroll: true });
+    input?.select();
+  }
 
   function resetFlight() {
     setFlights(null);
     setLegIndex(null);
+    setPickingLeg(false);
     setLookupError(null);
     setLeaveBy("");
   }
@@ -65,15 +107,6 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const lookupKey = `${normalizeFlightNumber(flightNumber)}|${flightDate}|${direction}`;
   const lastLookup = useRef("");
   const canLookUp = !manual && !flights && !looking && looksLikeFlightNumber(flightNumber) && !!flightDate;
-
-  // Look the flight up on its own once the number looks complete, after a short pause in typing.
-  // Each key is tried once, so a typo doesn't burn through the rider's daily lookups.
-  useEffect(() => {
-    if (!canLookUp || lookupKey === lastLookup.current) return;
-    const timer = setTimeout(() => lookUp(), 1200);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- lookUp reads the same state as lookupKey
-  }, [canLookUp, lookupKey]);
 
   async function lookUp() {
     if (lookupKey === lastLookup.current && flights) return;
@@ -91,6 +124,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
         setLegIndex(0);
         const only: Flight = data.flights[0];
         applyFlightTime(toAirport ? only.departure.time : only.arrival.time);
+        goToNextField({ onlyIfIdle: true });
       } else setLegIndex(null);
     } catch (e) {
       setFlights(null);
@@ -99,6 +133,15 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
       setLooking(false);
     }
   }
+
+  // Look the flight up on its own once the number looks complete, after a short pause in typing.
+  // Each key is tried once, so a typo doesn't burn through the rider's daily lookups.
+  useEffect(() => {
+    if (!canLookUp || lookupKey === lastLookup.current) return;
+    const timer = setTimeout(() => lookUp(), 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lookUp reads the same state as lookupKey
+  }, [canLookUp, lookupKey]);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -236,7 +279,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
           </div>
         )}
 
-        {flights && flights.length > 1 && (
+        {showLegChoice && flights && (
           <fieldset className="space-y-2">
             <legend className="label">This flight number flies more than one route that day. Which one are you on?</legend>
             {flights.map((f, i) => (
@@ -249,10 +292,9 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
                   name="leg"
                   className="mt-0.5 h-5 w-5 accent-sky-700"
                   checked={legIndex === i}
-                  onChange={() => {
-                    setLegIndex(i);
-                    applyFlightTime(toAirport ? f.departure.time : f.arrival.time);
-                  }}
+                  onChange={() => pickLeg(i)}
+                  // Tapping the route that's already chosen (after "Change route") fires no change, only a click.
+                  onClick={() => legIndex === i && pickLeg(i)}
                 />
                 <span>
                   <span className="block font-semibold">
@@ -267,21 +309,46 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
           </fieldset>
         )}
 
-        {flight && flightEnd && (
-          <div className="card text-sm">
-            <p className="font-semibold">
-              {flight.airline} {flight.number}: {flight.departure.iata} → {flight.arrival.iata}
-            </p>
-            <p className="mt-1 text-slate-600">
-              {toAirport ? "Departs" : "Lands"} {flightEnd.name}
-              {flightEnd.terminal ? `, Terminal ${flightEnd.terminal}` : ""} at {formatTime(flightEnd.time)}
-            </p>
-            {!toAirport && (
-              <p className="mt-1 text-slate-600">
-                We&apos;ll match you for about {flight.isInternational ? "75" : "45"} minutes after landing, and update it if the
-                flight is delayed.
+        {flight && flightEnd && !showLegChoice && (
+          // Looks settled rather than tappable. Riders tap it anyway, so a tap moves them on to the address.
+          <div
+            role="group"
+            aria-label="Your flight"
+            className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm"
+            onClick={(e) => {
+              if (!(e.target as HTMLElement).closest("button")) goToNextField();
+            }}
+          >
+            <span aria-hidden className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+              <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+                <path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" clipRule="evenodd" />
+              </svg>
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{flights && flights.length > 1 ? "Your route" : "Flight found"}</p>
+                <button
+                  type="button"
+                  className="-my-2 -mr-2 shrink-0 px-2 py-2 text-sm font-medium text-sky-700"
+                  onClick={() => (flights && flights.length > 1 ? setPickingLeg(true) : changeFlight())}
+                >
+                  {flights && flights.length > 1 ? "Change route" : "Change"}
+                </button>
+              </div>
+              <p className="font-semibold text-slate-900">
+                {flight.airline} {flight.number}: {flight.departure.iata} → {flight.arrival.iata}
               </p>
-            )}
+              <p className="mt-1 text-slate-700">
+                {toAirport ? "Departs" : "Lands"} {flightEnd.name}
+                {flightEnd.terminal ? `, Terminal ${flightEnd.terminal}` : ""} at {formatTime(flightEnd.time)}
+              </p>
+              {!toAirport && (
+                <p className="mt-1 text-slate-600">
+                  We&apos;ll match you for about {flight.isInternational ? "75" : "45"} minutes after landing, and update it if the
+                  flight is delayed.
+                </p>
+              )}
+            </div>
           </div>
         )}
 
