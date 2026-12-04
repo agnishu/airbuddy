@@ -12,7 +12,6 @@ import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
 import { BoardingPass, VerifiedBadge } from "./BoardingPass";
-import { SafetyCheck } from "./SafetyCheck";
 
 type Request = {
   id: string;
@@ -54,17 +53,14 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   if (!trip) notFound();
   const toAirport = trip.direction === "to_airport";
 
-  const [{ data: matchRows }, { data: requestRows }, { data: me }] = await Promise.all([
+  const [{ data: matchRows }, { data: requestRows }] = await Promise.all([
     trip.status === "open" ? supabase.rpc("find_matches", { p_trip_id: id }) : Promise.resolve({ data: [] }),
     supabase
       .from("match_requests")
       .select("id, from_trip_id, to_trip_id, from_user_id, status, expires_at")
       .or(`from_trip_id.eq.${id},to_trip_id.eq.${id}`)
       .order("created_at", { ascending: false }),
-    supabase.from("profiles").select("safety_ack_at").eq("id", user.id).maybeSingle<{ safety_ack_at: string | null }>(),
   ]);
-  // Show the safety note before the first request or accept. Before the database has the column, show it every time.
-  const needsSafetyNote = !me?.safety_ack_at;
   const matches = (matchRows ?? []) as Match[];
   const requests = ((requestRows ?? []) as Request[]).map((r) => ({ ...r, status: effectiveStatus(r) }));
   const requestFor = (otherTripId: string) =>
@@ -154,12 +150,9 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                     <form action={respondToRequest.bind(null, id, r.id, false)}>
                       <button className="btn-secondary w-full">Decline</button>
                     </form>
-                    <SafetyCheck
-                      action={respondToRequest.bind(null, id, r.id, true)}
-                      label="Accept and chat"
-                      className="btn-primary w-full"
-                      needsAck={needsSafetyNote}
-                    />
+                    <form action={respondToRequest.bind(null, id, r.id, true)}>
+                      <button className="btn-primary w-full">Accept and chat</button>
+                    </form>
                   </div>
                 </div>
               );
@@ -215,12 +208,9 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                       )}
                     </div>
                     {!req && (
-                      <SafetyCheck
-                        action={requestMatch.bind(null, id, m.trip_id)}
-                        label="Ask to share"
-                        className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800"
-                        needsAck={needsSafetyNote}
-                      />
+                      <form action={requestMatch.bind(null, id, m.trip_id)}>
+                        <button className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800">Ask to share</button>
+                      </form>
                     )}
                   </div>
                   {biggerCar(m) && <BiggerCarNote {...biggerCar(m)!} />}

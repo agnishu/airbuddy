@@ -1,4 +1,4 @@
--- Ride safety: the one-time safety note and the reminder before pickup. Run with: npm run test:db
+-- Ride safety: the reminder before pickup. Run with: npm run test:db
 \set ON_ERROR_STOP on
 
 create function pg_temp.check(ok boolean, what text) returns void language plpgsql as $$
@@ -12,15 +12,6 @@ insert into auth.users (id, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000000a', '{"full_name": "Asha Rao", "avatar_url": "https://lh3.googleusercontent.com/a/asha"}'),
   ('00000000-0000-0000-0000-00000000000b', '{"name": "Bela Shah", "picture": "https://lh3.googleusercontent.com/a/bela"}');
 update profiles set gender = 'female';
-
--- Safety note: recorded once, only for the rider themselves.
-set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-select acknowledge_safety();
-select safety_ack_at as first_ack from profiles where id = '00000000-0000-0000-0000-00000000000a' \gset
-select pg_temp.check(:'first_ack' <> '', 'safety note recorded');
-select pg_temp.check((select safety_ack_at from profiles where id = '00000000-0000-0000-0000-00000000000b') is null, 'other rider untouched');
-select acknowledge_safety();
-select pg_temp.check((select safety_ack_at from profiles where id = '00000000-0000-0000-0000-00000000000a') = :'first_ack', 'first tick time kept');
 
 begin;
 

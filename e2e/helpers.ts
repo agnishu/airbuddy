@@ -144,7 +144,16 @@ export async function addTripToAirport(page: Page, { flight = "6E 2131", date = 
   await chooseAddress(page, search, suggestion);
   await expect(page.getByLabel("Leave home at")).not.toHaveValue("");
   await page.getByRole("button", { name: "Find ride buddies" }).click();
+  await tickSafetyNote(page);
   await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+}
+
+/** Every new trip shows "Before you share a ride"; it must be ticked before the trip is saved. */
+export async function tickSafetyNote(page: Page) {
+  const note = page.getByRole("dialog", { name: "Before you share a ride" });
+  await expect(note.getByRole("button", { name: "Find ride buddies" })).toBeDisabled();
+  await note.getByLabel(/I.ll decide for myself who I ride with/).check();
+  await note.getByRole("button", { name: "Find ride buddies" }).click();
 }
 
 /**

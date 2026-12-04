@@ -16,16 +16,6 @@ async function behaveLikeNewChrome(page: Page) {
   });
 }
 
-/** The first "Ask to share" or "Accept and chat" opens the safety note, which must be ticked to go on. */
-async function tickSafetyNote(page: Page, button: string) {
-  const note = page.getByRole("dialog", { name: "Before you share a ride" });
-  await expect(note).toBeVisible();
-  await expect(note.getByText(/can.t guarantee who someone is/)).toBeVisible();
-  await expect(note.getByRole("button", { name: button })).toBeDisabled();
-  await note.getByLabel(/I.ll decide for myself who I ride with/).check();
-  await note.getByRole("button", { name: button }).click();
-}
-
 test("two riders match, agree a plan in chat, book the cab and see the donation card", async ({ rider }) => {
   test.setTimeout(150_000);
   const asha = await rider({ name: "Asha Rao", gender: "Woman" });
@@ -45,7 +35,6 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   await expect(card.getByRole("img", { name: "Travelling alone · 1 check-in bag" })).toBeVisible();
   await expect(bela.page.getByText("Rao")).toHaveCount(0); // first name only, never the surname
   await card.getByRole("button", { name: "Ask to share" }).click();
-  await tickSafetyNote(bela.page, "Ask to share");
   await expect(bela.page.getByText(/Request sent\. Asha has until/)).toBeVisible();
 
   // Asha's trip list shows the request; she accepts and the chat opens.
@@ -54,7 +43,6 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   await asha.page.getByText("Someone wants to share").click();
   await expect(asha.page.getByRole("heading", { name: "Someone wants to share with you" })).toBeVisible();
   await asha.page.getByRole("button", { name: "Accept and chat" }).click();
-  await tickSafetyNote(asha.page, "Accept and chat");
   await expect(asha.page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   const chatUrl = asha.page.url();
 
@@ -127,7 +115,6 @@ test("a declined request tells the asker, and riders far apart don't match", asy
   await expect(dinesh.page.getByRole("heading", { name: "1 match" })).toBeVisible();
   await expect(dinesh.page.getByText("Gautam")).toHaveCount(0); // Whitefield is about 12 km away
   await dinesh.page.locator(".card", { hasText: "Chetan" }).getByRole("button", { name: "Ask to share" }).click();
-  await tickSafetyNote(dinesh.page, "Ask to share");
   // Wait until the request is saved; reloading Chetan's page sooner can show it without the request.
   await expect(dinesh.page.getByText(/Request sent\. Chetan has until/)).toBeVisible();
 

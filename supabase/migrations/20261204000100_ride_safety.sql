@@ -1,22 +1,6 @@
--- Ride safety reminders.
---  1. Riders tick a short safety note once, before they first ask to share or accept a
---     request. profiles.safety_ack_at records when, set only through acknowledge_safety().
---  2. About 30 minutes before pickup on a confirmed ride, both riders get a reminder
---     notification. queue_safety_reminders() queues them; the app's
+-- Ride safety reminder: about 30 minutes before pickup on a confirmed ride, both riders
+-- get a reminder notification. queue_safety_reminders() queues them; the app's
 --     /api/cron/safety-reminders route calls it every 5 minutes and sends them.
-
-alter table public.profiles add column if not exists safety_ack_at timestamptz;
-
-create or replace function public.acknowledge_safety() returns void
-language plpgsql security definer set search_path = '' as $$
-begin
-  update public.profiles set safety_ack_at = now()
-  where id = auth.uid() and safety_ack_at is null;
-end;
-$$;
-
-revoke execute on function public.acknowledge_safety() from public, anon;
-grant execute on function public.acknowledge_safety() to authenticated;
 
 alter table public.match_requests add column if not exists safety_reminded_at timestamptz;
 

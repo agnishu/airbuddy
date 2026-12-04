@@ -35,6 +35,7 @@ the screen looks fine.
 - Deleting the account removes it; the same number then starts from scratch
 
 **Adding a trip** (`e2e/add-trip.spec.ts`)
+- Every new trip shows the "Before you share a ride" safety note, which must be ticked before saving ("Go back" keeps the form)
 - By flight number: looked up by itself, leave-by time filled in (2.5 hours before), area chips, people count
 - A flight number with two routes asks which one the rider is on
 - An unknown flight can be entered by hand with the airport search
@@ -45,7 +46,7 @@ the screen looks fine.
 
 **Matching, chat and the ride** (`e2e/match-and-chat.spec.ts`)
 - Two riders 300 m apart on the same flight match; the card shows area, distance, timing and party, never a surname
-- Ask to share → the other rider sees "Someone wants to share" → Accept and chat; the first time, each must tick the "Before you share a ride" safety note
+- Ask to share → the other rider sees "Someone wants to share" → Accept and chat
 - Chat: quick reply and typed message (with the Android Chrome crash from PR #20 reproduced, so it can't come back)
 - Propose a plan → accept → "Ride confirmed" for both
 - "I'll book it" → Book on Uber link → share the driver → the other rider sees it
