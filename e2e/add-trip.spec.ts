@@ -1,5 +1,5 @@
 import { HEBBAL_GPS } from "./fixtures";
-import { chooseAddress, expect, openNewTrip, test, tomorrow } from "./helpers";
+import { chooseAddress, expect, openNewTrip, test, tickSafetyNote, tomorrow } from "./helpers";
 
 test.describe("Adding a trip", () => {
   test("by flight number: times are filled in and the trip is saved", async ({ rider }) => {
@@ -20,6 +20,14 @@ test.describe("Adding a trip", () => {
     await page.getByRole("button", { name: "2", exact: true }).first().click(); // two people travelling
 
     await page.getByRole("button", { name: "Find ride buddies" }).click();
+    // The safety note comes first, every time; "Go back" keeps the form as it was.
+    const note = page.getByRole("dialog", { name: "Before you share a ride" });
+    await expect(note.getByText(/can.t guarantee who someone is/)).toBeVisible();
+    await note.getByRole("button", { name: "Go back" }).click();
+    await expect(note).toHaveCount(0);
+    await expect(page.getByLabel("Area shown to other riders")).toHaveValue("HAL 2nd Stage");
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await tickSafetyNote(page);
     await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
     await expect(page.getByText("6E2131 · BLR Terminal 1")).toBeVisible();
     await expect(page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
@@ -44,6 +52,7 @@ test.describe("Adding a trip", () => {
     await page.getByLabel(/Bengaluru \(BLR\) → Delhi \(DEL\)/).check();
     await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T03:30`);
     await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await tickSafetyNote(page);
     await expect(page.getByText("AI101 · BLR Terminal 2")).toBeVisible();
   });
 
@@ -62,6 +71,7 @@ test.describe("Adding a trip", () => {
     await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T11:30`);
     await chooseAddress(page, "Malleshwaram", "Sampige Road");
     await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await tickSafetyNote(page);
     await expect(page.getByText("QP1234 · BLR")).toBeVisible();
   });
 
@@ -86,6 +96,7 @@ test.describe("Adding a trip", () => {
     await expect(page.getByText("Near Bellary Road, Hebbal, Bengaluru")).toBeVisible();
     await expect(page.getByLabel("Area shown to other riders")).toHaveValue("Hebbal");
     await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await tickSafetyNote(page);
     await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
     await expect(page.getByText("Leaving Hebbal")).toBeVisible();
   });
@@ -101,6 +112,7 @@ test.describe("Adding a trip", () => {
     await chooseAddress(page, "Jayanagar", "11th Main Road");
     await expect(page.getByLabel("Leave home at")).toHaveCount(0);
     await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await tickSafetyNote(page);
     await expect(page.getByText("Pickup at the airport")).toBeVisible();
   });
 

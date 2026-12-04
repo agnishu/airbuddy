@@ -11,6 +11,8 @@ self.addEventListener("push", (event) => {
     data = { title: "Airbuddy", body: event.data ? event.data.text() : "" };
   }
   const title = data.title || "Airbuddy";
+  // Ride safety reminders get a button that opens the Safety sheet (Android and desktop; iPhone shows none).
+  const safety = typeof data.tag === "string" && data.tag.startsWith("safety-");
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
@@ -19,6 +21,7 @@ self.addEventListener("push", (event) => {
       tag: data.tag || undefined,
       renotify: Boolean(data.tag),
       data: { url: data.url || "/trips" },
+      actions: safety ? [{ action: "share", title: "Share live location" }] : [],
     }),
   );
 });

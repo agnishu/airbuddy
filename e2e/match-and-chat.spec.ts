@@ -69,6 +69,9 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   await asha.page.getByRole("button", { name: "Accept plan" }).click();
   await expect(asha.page.getByText("Ride confirmed", { exact: true })).toBeVisible();
   await expect(asha.page.getByText(/Pickup at Sony World signal, near the bus stop/)).toBeVisible();
+  // The safety reminder is pinned above the booking.
+  await expect(asha.page.getByRole("heading", { name: "Stay safe with Bela" })).toBeVisible();
+  await expect(asha.page.getByText("When you meet, check Bela looks like their photo before you get in.")).toBeVisible();
 
   // Asha books: the Uber link is ready, then she shares the driver.
   await asha.page.getByRole("button", { name: "I'll book it" }).click();
@@ -88,9 +91,11 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   await expect(bela.page.getByText("Asha booked the cab")).toBeVisible();
   await expect(bela.page.getByText("Driver: Ravi, white Dzire, KA 01 AB 1234")).toBeVisible();
 
-  // Safety menu is one tap away in a confirmed ride.
+  // Safety menu is one tap away in a confirmed ride, and the reminder notification's link opens it.
   await bela.page.getByRole("button", { name: "Safety" }).click();
-  await expect(bela.page.getByRole("button", { name: "Share trip details" })).toBeVisible();
+  await expect(bela.page.getByRole("dialog").getByRole("button", { name: "Share my location" })).toBeVisible();
+  await bela.page.goto(`${chatUrl}?safety=1`);
+  await expect(bela.page.getByRole("dialog").getByRole("link", { name: "Call 112" })).toBeVisible();
 
   // Both trips now show as confirmed.
   await bela.page.goto("/trips");

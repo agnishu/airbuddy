@@ -219,7 +219,7 @@ export default async function ProfilePage({
                   >
                     Privacy Policy
                   </Link>
-                  .
+                  . I understand riders are strangers, and I decide for myself who I share a ride with.
                 </span>
               </label>
             )}

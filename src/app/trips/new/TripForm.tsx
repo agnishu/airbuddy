@@ -6,6 +6,7 @@ import { looksLikeFlightNumber, normalizeFlightNumber, suggestedLeaveBy, type Di
 import { createTrip } from "../actions";
 import { AddressInput, type ChosenAddress } from "./AddressInput";
 import { AirportPicker } from "./AirportPicker";
+import { SafetyNote } from "@/components/SafetyNote";
 
 /** "2026-11-01T06:00" in the viewer's time zone, as a datetime-local input expects. */
 function toLocalInput(date: Date) {
@@ -43,6 +44,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const [sameGender, setSameGender] = useState(defaultSameGender);
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
+  const [showSafety, setShowSafety] = useState(false);
+  const closeSafety = () => setShowSafety(false);
 
   const toAirport = direction === "to_airport";
   const flight = legIndex === null ? undefined : flights?.[legIndex];
@@ -117,6 +120,13 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     if (manual && toAirport && manualTime && new Date(manualTime).getTime() < Date.now()) {
       return setError("That departure time has already passed.");
     }
+    // Every new trip starts with the safety note; saving happens once it's ticked.
+    setShowSafety(true);
+  }
+
+  function save() {
+    setShowSafety(false);
+    if (!address) return;
     startSaving(async () => {
       const result = await createTrip({
         direction,
@@ -367,6 +377,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
       <button className="btn-primary w-full" disabled={saving}>
         {saving ? "Saving…" : "Find ride buddies"}
       </button>
+      {showSafety && <SafetyNote confirmLabel="Find ride buddies" onConfirm={save} onClose={closeSafety} />}
     </form>
   );
 }
