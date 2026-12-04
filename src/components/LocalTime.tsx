@@ -17,5 +17,6 @@ export function LocalTime({ iso, withDate = true }: { iso: string; withDate?: bo
     // The server guesses India time so the page doesn't jump; other time zones update after load.
     () => new Date(iso).toLocaleString("en-IN", { ...options, timeZone: "Asia/Kolkata" }),
   );
-  return <time dateTime={iso}>{text}</time>;
+  // en-IN writes "6:15 am"; the big times use "AM", so match them.
+  return <time dateTime={iso}>{text.replace(/\b(am|pm)\b/g, (m) => m.toUpperCase())}</time>;
 }

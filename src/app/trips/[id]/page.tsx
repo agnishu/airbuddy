@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
+import { BigTime } from "@/components/BigTime";
 import { ConfirmAction } from "@/components/ConfirmAction";
 import { airportLabel } from "@/lib/airportCity";
 import { needsBiggerCar } from "@/lib/party";
@@ -88,12 +89,17 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
             {trip.flight_number} · {trip.airport_iata}
             {trip.terminal ? ` Terminal ${trip.terminal}` : ""}
           </p>
-          <p className="mt-1 text-slate-600">
-            {toAirport ? "Flight departs" : "Flight lands"} <LocalTime iso={trip.flight_time} />
-          </p>
-          <p className="text-slate-600">
-            {toAirport ? `Leaving ${trip.area}` : `Pickup at the airport`} <LocalTime iso={trip.ride_time} />
-          </p>
+          {/* The ride time is what riders plan around, so it comes first and biggest. */}
+          <div className="mt-3 grid grid-cols-[1.25fr_1fr] gap-2">
+            <BigTime
+              iso={trip.ride_time}
+              label={toAirport ? `Leaving ${trip.area}` : "Pickup at the airport"}
+              size="lg"
+              className="rounded-xl bg-sky-50 p-3 ring-1 ring-sky-200"
+            />
+            <BigTime iso={trip.flight_time} label={toAirport ? "Flight departs" : "Flight lands"} size="sm" className="rounded-xl bg-slate-50 p-3" />
+          </div>
+          {!toAirport && <p className="mt-2 text-xs text-slate-500">Ready for pickup after bags. We update this if the flight is delayed.</p>}
         </section>
 
         {typeof error === "string" && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}

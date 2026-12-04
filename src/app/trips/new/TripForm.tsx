@@ -7,17 +7,21 @@ import { createTrip } from "../actions";
 import { AddressInput, type ChosenAddress } from "./AddressInput";
 import { AirportPicker } from "./AirportPicker";
 import { SafetyNote } from "@/components/SafetyNote";
+import { BigTime } from "@/components/BigTime";
+import { LeaveTimePicker, toLocalInput } from "./LeaveTimePicker";
 
-/** "2026-11-01T06:00" in the viewer's time zone, as a datetime-local input expects. */
-function toLocalInput(date: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 const noSubscribe = () => () => {};
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
+/** The flight's own time, for the leave-by card: looked up, or typed by hand. */
+function flightIsoOf(time: string | undefined) {
+  if (!time) return null;
+  const d = new Date(time);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 export function TripForm({ defaultSameGender, today: serverToday }: { defaultSameGender: boolean; today: string }) {
@@ -66,7 +70,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
       if (onlyIfIdle && active && active !== document.body && active.id !== "flight") return;
       const next =
         document.getElementById("address") ??
-        document.getElementById("leave") ??
+        document.getElementById("leave-card") ??
         document.getElementById("address-label");
       if (!next) return;
       next.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -160,6 +164,11 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     if (toAirport && !leaveBy) return setError("Choose when you want to leave.");
     if (flightDate < today) return setError("Pick today or a later date.");
     if (toAirport && new Date(leaveBy).getTime() < Date.now() - 5 * 60_000) return setError("Your leave-by time has already passed.");
+    const flightAt = flightIsoOf(manual ? manualTime : flightEnd?.time);
+    const before = flightAt ? (Date.parse(flightAt) - new Date(leaveBy).getTime()) / 60_000 : null;
+    if (toAirport && before !== null && (before < 30 || before > 8 * 60)) {
+      return setError("Pick a leave-by time between 30 minutes and 8 hours before your flight.");
+    }
     if (manual && toAirport && manualTime && new Date(manualTime).getTime() < Date.now()) {
       return setError("That departure time has already passed.");
     }
@@ -338,9 +347,10 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
               <p className="font-semibold text-slate-900">
                 {flight.airline} {flight.number}: {flight.departure.iata} → {flight.arrival.iata}
               </p>
+              <BigTime iso={flightEnd.time} label={toAirport ? "Departs" : "Lands"} className="mt-2" />
               <p className="mt-1 text-slate-700">
-                {toAirport ? "Departs" : "Lands"} {flightEnd.name}
-                {flightEnd.terminal ? `, Terminal ${flightEnd.terminal}` : ""} at {formatTime(flightEnd.time)}
+                {flightEnd.name}
+                {flightEnd.terminal ? `, Terminal ${flightEnd.terminal}` : ""}
               </p>
               {!toAirport && (
                 <p className="mt-1 text-slate-600">
@@ -404,14 +414,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
 
       <AddressInput label={toAirport ? "Pickup address" : "Drop-off address"} value={address} onChange={setAddress} />
 
-      {toAirport && (flight || (manual && manualTime)) && (
-        <div>
-          <label className="label" htmlFor="leave">
-            Leave home at
-          </label>
-          <input id="leave" type="datetime-local" className="field" min={now ? `${now}0` : undefined} value={leaveBy} onChange={(e) => setLeaveBy(e.target.value)} required />
-          <p className="mt-1 text-xs text-slate-500">We filled in 2.5 hours before departure. Change it if you like. You&apos;ll match riders leaving within an hour of this.</p>
-        </div>
+      {toAirport && leaveBy && flightIsoOf(manual ? manualTime : flightEnd?.time) && (
+        <LeaveTimePicker value={leaveBy} onChange={setLeaveBy} flightIso={flightIsoOf(manual ? manualTime : flightEnd?.time)!} min={now} />
       )}
 
       <div className="space-y-4">
