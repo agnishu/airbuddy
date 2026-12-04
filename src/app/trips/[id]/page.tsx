@@ -6,7 +6,8 @@ import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
 import { ConfirmAction } from "@/components/ConfirmAction";
 import { airportLabel } from "@/lib/airportCity";
-import { partyLabel } from "@/lib/party";
+import { needsBiggerCar } from "@/lib/party";
+import { BiggerCarNote, PartyIcons } from "@/components/Party";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
@@ -46,7 +47,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
 
   const { data: trip } = await supabase
     .from("trips")
-    .select("id, direction, flight_number, airport_iata, airport_name, terminal, flight_time, ride_time, area, status, boarding_pass_verified_at")
+    .select("id, direction, flight_number, airport_iata, airport_name, terminal, flight_time, ride_time, area, status, boarding_pass_verified_at, seats, bags")
     .eq("id", id)
     .single<Trip>();
   if (!trip) notFound();
@@ -67,6 +68,11 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const incoming = requests.filter((r) => r.from_user_id !== user.id && r.status === "pending");
   const chats = requests.filter((r) => r.status === "accepted" || r.status === "confirmed");
 
+  // Both parties together, when they won't fit a regular cab.
+  const biggerCar = (m: Match | undefined) =>
+    m && m.seats != null && trip.seats != null && trip.bags != null && needsBiggerCar({ seats: trip.seats, bags: trip.bags }, m)
+      ? { seats: trip.seats + m.seats, bags: trip.bags + m.bags }
+      : null;
   const pendingFromThem = new Set(incoming.map((r) => r.from_trip_id));
   // Riders who already asked you appear once, in the requests section with Accept and Decline.
   const listed = matches.filter((m) => !pendingFromThem.has(m.trip_id));
@@ -125,7 +131,11 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                             {m.area} · {m.distance_band}
                           </p>
                           <p className="text-slate-600">{timeGap(m.minutes_apart, toAirport)}</p>
-                          {m.seats != null && <p className="text-slate-600">{partyLabel(m.seats, m.bags)}</p>}
+                          {m.seats != null && (
+                            <p className="mt-1">
+                              <PartyIcons seats={m.seats} bags={m.bags} />
+                            </p>
+                          )}
                         </>
                       ) : (
                         <p className="text-slate-600">wants to share a ride</p>
@@ -135,6 +145,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                       </p>
                     </div>
                   </div>
+                  {biggerCar(m) && <BiggerCarNote {...biggerCar(m)!} />}
                   <div className="grid grid-cols-2 gap-2">
                     <form action={respondToRequest.bind(null, id, r.id, false)}>
                       <button className="btn-secondary w-full">Decline</button>
@@ -190,7 +201,11 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                         {timeGap(m.minutes_apart, toAirport)}
                         {m.same_terminal && m.terminal ? ` · same terminal` : ""}
                       </p>
-                      {m.seats != null && <p className="text-slate-600">{partyLabel(m.seats, m.bags)}</p>}
+                      {m.seats != null && (
+                        <p className="mt-1">
+                          <PartyIcons seats={m.seats} bags={m.bags} />
+                        </p>
+                      )}
                     </div>
                     {!req && (
                       <form action={requestMatch.bind(null, id, m.trip_id)}>
@@ -198,6 +213,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                       </form>
                     )}
                   </div>
+                  {biggerCar(m) && <BiggerCarNote {...biggerCar(m)!} />}
                   {req && <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} />}
                 </div>
                 </Fragment>

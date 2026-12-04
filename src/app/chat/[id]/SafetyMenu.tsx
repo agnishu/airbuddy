@@ -1,30 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmAction } from "@/components/ConfirmAction";
+import { ShareTrip, type ShareDetails } from "./ShareTrip";
 
-export type ShareDetails = {
-  partnerName: string;
-  partnerArea: string;
-  toAirport: boolean;
-  airport: string;
-  pickup: string | null;
-  time: string;
-  driver: string | null;
-  link: string | null;
-};
-
-function shareText(d: ShareDetails) {
-  const when = new Date(d.time).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-  const lines = [
-    `I'm sharing a cab ${d.toAirport ? "to" : "from"} ${d.airport} with ${d.partnerName} (from ${d.partnerArea}), matched on Airbuddy.`,
-    `${d.pickup ? `Pickup: ${d.pickup}, ` : "Around "}${when}.`,
-  ];
-  if (d.driver) lines.push(`Cab: ${d.driver}`);
-  if (d.link) lines.push(`Track the ride: ${d.link}`);
-  return lines.join("\n");
-}
+const noSubscribe = () => () => {};
 
 /** Shield button in the chat header: share the trip, call 112, cancel, block or report. */
 export function SafetyMenu({
@@ -43,28 +24,15 @@ export function SafetyMenu({
   reportRider: (formData: FormData) => Promise<void>;
 }) {
   const [open, setOpen] = useState(startOpen);
-  const [shared, setShared] = useState<string | null>(null);
-
+  // The sheet goes on document.body, which only exists in the browser; a link that opens it straight away
+  // (?safety=1 from a reminder, ?report=1) would otherwise fail while the server renders the page.
+  const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-
-  async function share() {
-    const text = shareText(details);
-    try {
-      if (navigator.share) {
-        await navigator.share({ text });
-        return setShared(null);
-      }
-      await navigator.clipboard.writeText(text);
-      setShared("Copied. Paste it into WhatsApp or a message to someone you trust.");
-    } catch (e) {
-      if ((e as Error)?.name !== "AbortError") setShared("Couldn't open sharing. Take a screenshot of this chat instead.");
-    }
-  }
 
   const name = details.partnerName;
   return (
@@ -81,7 +49,7 @@ export function SafetyMenu({
         Safety
       </button>
 
-      {open &&
+      {open && inBrowser &&
         // Rendered on <body>: the header's backdrop blur would otherwise trap a fixed sheet inside it.
         createPortal(
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40" role="dialog" aria-modal="true" aria-labelledby="safety-title" onClick={() => setOpen(false)}>
@@ -95,18 +63,22 @@ export function SafetyMenu({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={share} className="btn-secondary w-full text-sm">
-                Share trip details
-              </button>
+            <div className="space-y-2">
+              <p className="text-sm text-slate-700">
+                Send the trip and where you are to a friend or family member, and keep your live location on until you arrive.
+              </p>
+              <ShareTrip details={details} />
+            </div>
+
+            <div className="space-y-2 border-t border-slate-200 pt-4">
               <a href="tel:112" className="btn w-full bg-red-700 text-sm text-white hover:bg-red-800">
                 Call 112
               </a>
+              <p className="text-xs text-slate-500">112 is India&apos;s emergency number.</p>
+              <p className="text-xs text-slate-500">
+                Feel unsure about {name} at any point? You don&apos;t have to share. Cancel below, no reason needed.
+              </p>
             </div>
-            <p className="text-xs text-slate-500">
-              Send {name}&apos;s first name, the pickup and the cab details to a friend or family member. 112 is India&apos;s emergency number.
-            </p>
-            {shared && <p className="rounded-lg bg-slate-100 p-2 text-sm text-slate-700">{shared}</p>}
 
             <div className="space-y-2 border-t border-slate-200 pt-4">
               <ConfirmAction

@@ -180,7 +180,7 @@ export function ProfileSetup({
               <Link href="/privacy" className="font-medium text-sky-700 underline" target="_blank">
                 Privacy Policy
               </Link>
-              .
+              . I understand riders are strangers, and I decide for myself who I share a ride with.
             </span>
           </label>
         )}

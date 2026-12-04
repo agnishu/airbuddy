@@ -91,7 +91,7 @@ export function checkConfig(env: Env): ConfigCheck[] {
     add("Alerts", "NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY", "error", "Missing. Phone notifications aren't sent.");
   else add("Alerts", "Notification keys", "ok", "Set.");
   if (!has(env, "CRON_SECRET"))
-    add("Alerts", "CRON_SECRET", "error", "Missing. The 15-minute flight delay re-check can't run.");
+    add("Alerts", "CRON_SECRET", "error", "Missing. The flight delay re-check and ride safety reminders can't run.");
 
   // Site
   const site = env.NEXT_PUBLIC_SITE_URL?.trim();

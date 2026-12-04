@@ -12,6 +12,8 @@ export type Trip = {
   area: string;
   status: "open" | "matched" | "cancelled";
   boarding_pass_verified_at?: string | null;
+  seats?: number;
+  bags?: number;
 };
 
 export type Match = {

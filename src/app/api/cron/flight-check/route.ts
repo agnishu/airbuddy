@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cronAuth";
 import { FlightBudgetError, FlightLookupError, lookupFlight } from "@/lib/flights";
 import { flightKey } from "@/lib/flightCache";
 import { checkResult, dueStage, type RecheckTrip } from "@/lib/flightRecheck";
@@ -21,16 +21,8 @@ const MAX_FLIGHTS_PER_RUN = 40;
 
 type Trip = RecheckTrip & { id: string; flight_number: string; flight_date: string };
 
-function authorized(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const given = Buffer.from(request.headers.get("authorization") ?? "");
-  const expected = Buffer.from(`Bearer ${secret}`);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
-
 async function run(request: Request) {
-  if (!authorized(request)) return NextResponse.json({ error: "Not allowed." }, { status: 401 });
+  if (!cronAuthorized(request)) return NextResponse.json({ error: "Not allowed." }, { status: 401 });
   if (!supabaseSecretKey()) return NextResponse.json({ error: "Supabase secret key missing." }, { status: 500 });
 
   const db = createServiceClient();

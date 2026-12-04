@@ -37,6 +37,7 @@ the screen looks fine.
 - Deleting the account removes it; the same number then starts from scratch
 
 **Adding a trip** (`e2e/add-trip.spec.ts`)
+- Every new trip shows the "Before you share a ride" safety note, which must be ticked before saving ("Go back" keeps the form)
 - By flight number: looked up by itself, leave-by time filled in (2.5 hours before), area chips, people count
 - A flight number with two routes asks which one the rider is on
 - An unknown flight can be entered by hand with the airport search
@@ -51,7 +52,7 @@ the screen looks fine.
 - Chat: quick reply and typed message (with the Android Chrome crash from PR #20 reproduced, so it can't come back)
 - Propose a plan → accept → "Ride confirmed" for both
 - "I'll book it" → Book on Uber link → share the driver → the other rider sees it
-- Donation card with the UPI ID after booking; Safety menu in the chat
+- "Stay safe with …" note pinned in a confirmed ride; donation card with the UPI ID after booking; Safety menu in the chat, also opened by the reminder link (?safety=1)
 - A declined request tells the asker; riders 12 km apart don't match
 - Same-gender matching is on by default for women and hides riders of another gender
 
