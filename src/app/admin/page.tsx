@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Header } from "@/components/Header";
-import { isAdminLogin } from "@/lib/admin";
+import { isAdmin } from "@/lib/adminAccess";
 import { attentionItems, SERVICES, sumStats, type ErrorRow, type JobRow, type StatRow } from "@/lib/adminSummary";
 import { checkConfig, type CheckStatus } from "@/lib/configCheck";
 import { deviceSummary } from "@/lib/feedback";
@@ -65,7 +65,7 @@ function Meter({ label, used, limit, hint }: { label: string; used: number; limi
 export default async function AdminPage() {
   const { user } = await requireUser();
   // Anyone else gets an ordinary "page not found", so the page's existence isn't advertised.
-  if (!isAdminLogin(user, process.env.ADMIN_LOGINS)) notFound();
+  if (!(await isAdmin(user))) notFound();
 
   const db = createServiceClient();
   const now = new Date();

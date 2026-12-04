@@ -160,7 +160,12 @@ export async function tickSafetyNote(page: Page) {
  * A rider signed in with an email account, standing in for Google sign-in (which can't run in tests).
  * The session is made with the same Supabase calls the app uses and handed to the browser as cookies.
  */
-export async function newGoogleSession(browser: Browser, email: string) {
+export async function newGoogleSession(
+  browser: Browser,
+  email: string,
+  /** Runs with the rider's own signed-in client before the browser gets the session, as a rider could from devtools. */
+  asRider?: (client: ReturnType<typeof createServerClient>) => Promise<void>,
+) {
   const db = admin();
   await db.auth.admin.createUser({ email, email_confirm: true });
   const { data: link } = await db.auth.admin.generateLink({ type: "magiclink", email });
@@ -171,6 +176,7 @@ export async function newGoogleSession(browser: Browser, email: string) {
   });
   const { error } = await client.auth.verifyOtp({ type: "email", token_hash: link.properties!.hashed_token });
   if (error) throw error;
+  if (asRider) await asRider(client);
   const session = await newPhoneSession(browser);
   await session.context.addCookies(cookies().map((c) => ({ ...c, url: appEnv.NEXT_PUBLIC_SITE_URL })));
   return session;
