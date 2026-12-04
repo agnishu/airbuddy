@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Header } from "@/components/Header";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { LocalTime } from "@/components/LocalTime";
+import { BigTime } from "@/components/BigTime";
 import { NotificationsPrompt } from "@/components/Notifications";
 import { TripStatus, type TripStatusKind } from "@/components/TripStatus";
 import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
@@ -95,13 +95,17 @@ export default async function TripsPage() {
               className="card group block shadow-sm transition hover:border-sky-300 hover:shadow-md active:scale-[0.99] active:bg-slate-50"
             >
               <div className="flex items-center gap-3">
+                <BigTime
+                  iso={t.ride_time}
+                  label={t.direction === "to_airport" ? "Leave home" : "Pickup"}
+                  size="sm"
+                  className="w-32 shrink-0 border-r border-slate-100 pr-3"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">
                     {t.direction === "to_airport" ? `${t.area} → ${t.airport_iata}` : `${t.airport_iata} → ${t.area}`}
                   </p>
-                  <p className="mt-1 text-sm text-slate-600">
-                    {t.flight_number} · {t.direction === "to_airport" ? "leave" : "pickup"} <LocalTime iso={t.ride_time} />
-                  </p>
+                  <p className="mt-1 text-sm text-slate-600">{t.flight_number}</p>
                 </div>
                 <span
                   aria-hidden

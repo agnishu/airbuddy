@@ -9,7 +9,11 @@ test.describe("Adding a trip", () => {
     await page.getByLabel("Flight number").fill("6E 2131");
     // Looked up by itself after a pause in typing.
     await expect(page.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
-    await expect(page.getByText(/Departs .*Terminal 1 at /)).toBeVisible();
+    // The departure time is shown big, with the day spelled out.
+    const flightCard = page.getByRole("group", { name: "Your flight" });
+    await expect(flightCard.getByText("10:00", { exact: true })).toBeVisible();
+    await expect(flightCard.getByText("Tomorrow")).toBeVisible();
+    await expect(flightCard.getByText(/Terminal 1/)).toBeVisible();
     // One flight: shown as found, and the rider is taken straight to the address.
     const card = page.getByRole("group", { name: "Your flight" });
     await expect(card.getByText("Flight found")).toBeVisible();
@@ -19,8 +23,18 @@ test.describe("Adding a trip", () => {
     await expect(page.getByLabel("Flight number")).toBeFocused();
     await card.getByText("IndiGo 6E2131: BLR → DEL").click();
     await expect(page.getByLabel("Pickup address")).toBeFocused();
-    // 10:00 departure → leave home 2.5 hours earlier.
+    // 10:00 departure → leave home 2.5 hours earlier, shown big and easy to nudge.
     await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:30`);
+    const leave = page.locator("#leave-card");
+    await expect(leave.getByText("7:30", { exact: true })).toBeVisible();
+    await expect(leave.getByText("2 h 30 min before your flight (our suggestion).")).toBeVisible();
+    await leave.getByRole("button", { name: "15 minutes earlier" }).click();
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:15`);
+    await expect(leave.getByText("7:15", { exact: true })).toBeVisible();
+    await expect(leave.getByText("2 h 45 min before your flight.")).toBeVisible();
+    await leave.getByRole("button", { name: "15 minutes later" }).click();
+    await leave.getByRole("button", { name: "15 minutes later" }).click();
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:45`);
 
     await chooseAddress(page, "Indiranagar", "100 Feet Road");
     // Area chips from the address; the rider can pick the one others will see.
@@ -39,12 +53,16 @@ test.describe("Adding a trip", () => {
     await tickSafetyNote(page);
     await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
     await expect(page.getByText("6E2131 · BLR Terminal 1")).toBeVisible();
+    // The leave time the rider picked is the big time on the trip page.
+    await expect(page.getByText(/^Leaving /)).toBeVisible();
+    await expect(page.getByText("7:45", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
 
     // It shows on Your trips with its status.
     await page.getByRole("link", { name: "Back" }).click();
     await expect(page).toHaveURL(/\/trips$/);
     await expect(page.getByText("Searching")).toBeVisible();
+    await expect(page.getByRole("link", { name: /HAL 2nd Stage → BLR/ }).getByText("7:45", { exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -125,7 +143,7 @@ test.describe("Adding a trip", () => {
     await page.getByRole("button", { name: "From the airport" }).click();
     await page.getByLabel("Departure date of flight").fill(tomorrow());
     await page.getByLabel("Flight number").fill("6E 5310");
-    await expect(page.getByText(/Lands .* at /)).toBeVisible();
+    await expect(page.getByRole("group", { name: "Your flight" }).getByText("Lands")).toBeVisible();
     await expect(page.getByText("We'll match you for about 45 minutes after landing")).toBeVisible();
     await chooseAddress(page, "Jayanagar", "11th Main Road");
     await expect(page.getByLabel("Leave home at")).toHaveCount(0);

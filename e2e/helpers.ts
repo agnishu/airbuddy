@@ -140,7 +140,7 @@ export async function addTripToAirport(page: Page, { flight = "6E 2131", date = 
   await openNewTrip(page);
   await page.getByLabel("Departure date").fill(date);
   await page.getByLabel("Flight number").fill(flight);
-  await expect(page.getByText(/Departs .* at /)).toBeVisible();
+  await expect(page.getByRole("group", { name: "Your flight" }).getByText("Departs")).toBeVisible();
   await chooseAddress(page, search, suggestion);
   await expect(page.getByLabel("Leave home at")).not.toHaveValue("");
   await page.getByRole("button", { name: "Find ride buddies" }).click();
