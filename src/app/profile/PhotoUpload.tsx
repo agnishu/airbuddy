@@ -20,7 +20,16 @@ async function toSquareJpeg(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("resize failed"))), "image/jpeg", 0.85));
 }
 
-export function PhotoUpload({ userId, initialUrl }: { userId: string; initialUrl: string | null }) {
+export function PhotoUpload({
+  userId,
+  initialUrl,
+  onUploaded,
+}: {
+  userId: string;
+  initialUrl: string | null;
+  /** Lets the profile form know a photo is in, without reloading the page (which would clear what was typed). */
+  onUploaded?: (url: string) => void;
+}) {
   const supabase = useMemo(() => createClient(), []);
   const [url, setUrl] = useState(initialUrl);
   const [busy, setBusy] = useState(false);
@@ -44,6 +53,7 @@ export function PhotoUpload({ userId, initialUrl }: { userId: string; initialUrl
       const oldPath = avatarPath(url, userId);
       if (oldPath) await supabase.storage.from("avatars").remove([oldPath]);
       setUrl(publicUrl);
+      onUploaded?.(publicUrl);
     } catch {
       setError("Couldn't upload that photo. Try a JPEG or PNG under 10 MB.");
     } finally {

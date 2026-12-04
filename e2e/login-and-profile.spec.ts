@@ -49,6 +49,10 @@ test.describe("Landing page and sign-up", () => {
     await page.getByLabel(/I.m 18 or older/).check();
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByText("Please add a photo so your match can recognise you.")).toBeVisible();
+    // What the rider typed is still there.
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Kiran Shetty");
+    await expect(page.getByLabel("Man", { exact: true })).toBeChecked();
+    await expect(page.getByLabel(/I.m 18 or older/)).toBeChecked();
 
     // Skipping the profile isn't possible: other pages send the rider back.
     await page.goto("/trips");
@@ -56,6 +60,36 @@ test.describe("Landing page and sign-up", () => {
 
     await setUpProfile(page, { name: "Kiran Shetty", gender: "Man" });
     await expect(page.getByRole("link", { name: "Add your flight" })).toBeVisible();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  test("details typed before the photo survive the upload and a page reload", async ({ browser }) => {
+    const { page, errors, context } = await newPhoneSession(browser);
+    await logIn(page, newPhone());
+    await expect(page).toHaveURL(/\/profile/);
+    await ready(page, "input[type=file]");
+
+    await page.getByLabel("Name", { exact: true }).fill("Lakshmi Menon");
+    await page.getByLabel("Woman", { exact: true }).check();
+    await page.getByLabel(/I.m 18 or older/).check();
+
+    // Android often reloads the page after the camera app closes: the details come back.
+    await page.reload();
+    await ready(page, "input[type=file]");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Lakshmi Menon");
+    await expect(page.getByLabel("Woman", { exact: true })).toBeChecked();
+    await expect(page.getByLabel(/I.m 18 or older/)).toBeChecked();
+
+    await page.locator("label", { hasText: "Choose a photo" }).locator("input[type=file]").setInputFiles("e2e/files/photo.png");
+    await expect(page.getByText("Tap the photo to change it")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Lakshmi Menon");
+    await expect(page.getByLabel("Woman", { exact: true })).toBeChecked();
+    await expect(page.getByLabel(/I.m 18 or older/)).toBeChecked();
+
+    // Nothing to fill in again: Continue goes straight on.
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/trips$/);
     expect(errors).toEqual([]);
     await context.close();
   });
