@@ -16,3 +16,12 @@ test("hides technical errors", () => {
   assert.equal(friendlyError("new row violates row-level security policy for table \"messages\""), "Something went wrong. Please try again.");
   assert.equal(friendlyError(undefined), "Something went wrong. Please try again.");
 });
+
+test("explains the trip limits set by the database", () => {
+  assert.equal(
+    friendlyError("You can have up to 4 upcoming trips at a time. Cancel one you no longer need first."),
+    "You can have up to 4 upcoming trips at a time. Cancel one you no longer need first.",
+  );
+  assert.equal(friendlyError("You've added a lot of trips today. Try again tomorrow."), "You've added a lot of trips today. Try again tomorrow.");
+  assert.equal(friendlyError("Trips can be added up to 90 days ahead."), "Trips can be added up to 90 days ahead.");
+});

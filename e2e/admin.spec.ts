@@ -1,5 +1,5 @@
 import { ADMIN_PHONE } from "./env";
-import { expect, test } from "./helpers";
+import { deleteGoogleRider, expect, newGoogleSession, setUpProfile, test } from "./helpers";
 
 test("a rider reports a problem, and only the admin sees it on the dashboard", async ({ rider }) => {
   const asha = await rider({ name: "Asha Rao", gender: "Woman" });
@@ -50,4 +50,26 @@ test("a rider reports a problem, and only the admin sees it on the dashboard", a
 
   expect(asha.errors).toEqual([]);
   expect(admin.errors).toEqual([]);
+});
+
+test("a rider who writes the admin's number into their own login data still can't open the dashboard", async ({ browser }) => {
+  const email = `forger-${Date.now()}@example.com`;
+  try {
+    // Anyone signed in can change their own user_metadata from the browser; the admin check must ignore it.
+    const { page, context } = await newGoogleSession(browser, email, async (client) => {
+      const { error } = await client.auth.updateUser({ data: { phone: `+91${ADMIN_PHONE}` } });
+      if (error) throw error;
+    });
+    await page.goto("/profile");
+    await setUpProfile(page, { name: "Farhan Ali", gender: "Man" });
+    await page.goto("/profile");
+    await expect(page.getByRole("link", { name: "Report a problem or idea" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Admin dashboard" })).toHaveCount(0);
+    await page.goto("/admin");
+    await expect(page.getByText("This page could not be found.")).toBeVisible();
+    await expect(page.getByText("Needs your attention")).toHaveCount(0);
+    await context.close();
+  } finally {
+    await deleteGoogleRider(email);
+  }
 });

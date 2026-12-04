@@ -221,7 +221,7 @@ export default async function ProfilePage({
           </Link>
         )}
 
-        {isAdminLogin(user, process.env.ADMIN_LOGINS) && (
+        {isAdminLogin({ email: user.email, phone: phoneLogin?.phone ?? null }, process.env.ADMIN_LOGINS) && (
           <Link href="/admin" className="btn-secondary w-full">
             Admin dashboard
           </Link>

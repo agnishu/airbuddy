@@ -6,13 +6,15 @@ import { deliverPending } from "@/lib/push";
 import { redirect } from "next/navigation";
 import { friendlyError } from "@/lib/friendlyError";
 import { FlightLookupError, lookupFlight } from "@/lib/flights";
+import { OVER_ADDRESS_LIMIT, withinAddressLimit } from "@/lib/addressQuota";
 import { findAirport, placeDetails, PlacesError, reverseGeocode } from "@/lib/places";
 import { kerbsideTime, normalizeFlightNumber, type Direction } from "@/lib/rideTime";
 import { checkBoardingPass, type PassCheck } from "@/lib/boardingPass";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
 
 export async function getPlace(placeId: string, sessionToken: string) {
-  await requireUser();
+  const { user } = await requireUser();
+  if (!(await withinAddressLimit(user.id, "place_details"))) return { error: OVER_ADDRESS_LIMIT };
   try {
     return { place: await placeDetails(placeId, sessionToken) };
   } catch (e) {
@@ -22,8 +24,9 @@ export async function getPlace(placeId: string, sessionToken: string) {
 
 /** Address and area suggestions for the rider's current location. */
 export async function getAddressAt(lat: number, lng: number) {
-  await requireUser();
+  const { user } = await requireUser();
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  if (!(await withinAddressLimit(user.id, "reverse_geocode"))) return null;
   return reverseGeocode(lat, lng);
 }
 
@@ -138,7 +141,11 @@ export async function createTrip(input: NewTrip): Promise<{ error: string }> {
     .select("id")
     .single();
 
-  if (error || !data) return { error: "Couldn't save your trip. Please try again." };
+  if (error || !data) {
+    // Limits set by the database (how many trips, how far ahead) explain themselves.
+    const text = friendlyError(error?.message);
+    return { error: text.startsWith("Something went wrong") ? "Couldn't save your trip. Please try again." : text };
+  }
   // Riders already waiting for a match hear about this trip.
   after(deliverPending);
   redirect(`/trips/${data.id}`);

@@ -24,6 +24,9 @@ const PLAIN = [
   /add the trip link or the driver details/i,
   /paste the trip link/i,
   /can't be changed/i,
+  /up to \d+ upcoming trips/i,
+  /added a lot of trips today/i,
+  /up to \d+ days ahead/i,
 ];
 
 export function friendlyError(message: string | null | undefined): string {
