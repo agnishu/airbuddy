@@ -31,10 +31,6 @@ const RIDE_DAY_REPLIES = ["I'm at the pickup point", "Running 10 min late", "Whe
 /** Within this long of the ride, quick replies switch to on-the-day ones. */
 const RIDE_DAY_MS = 3 * 3_600_000;
 
-function shortTime(iso: string) {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-}
-
 function toLocalInput(iso: string) {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -174,9 +170,10 @@ export function Chat({
           return (
             <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
               <p className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${mine ? "bg-sky-700 text-white" : "bg-white shadow-sm"}`}>{m.body}</p>
-              <time dateTime={m.created_at} className="mt-0.5 px-1 text-[11px] text-slate-400" suppressHydrationWarning>
-                {shortTime(m.created_at)}
-              </time>
+              {/* LocalTime: a plain format ran on the server in UTC, so chats opened showing UTC times. */}
+              <span className="mt-0.5 px-1 text-[11px] text-slate-400">
+                <LocalTime iso={m.created_at} withDate={false} />
+              </span>
             </div>
           );
         })}

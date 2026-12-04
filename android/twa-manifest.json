@@ -1,0 +1,48 @@
+{
+  "packageId": "in.co.airbuddy.app",
+  "host": "airbuddy.co.in",
+  "name": "Airbuddy",
+  "launcherName": "Airbuddy",
+  "display": "standalone",
+  "themeColor": "#0369A1",
+  "themeColorDark": "#075985",
+  "navigationColor": "#F8FAFC",
+  "navigationColorDark": "#0F172A",
+  "navigationDividerColor": "#E2E8F0",
+  "navigationDividerColorDark": "#1E293B",
+  "backgroundColor": "#F8FAFC",
+  "enableNotifications": true,
+  "startUrl": "/trips",
+  "iconUrl": "https://airbuddy.co.in/icon-512.png",
+  "maskableIconUrl": "https://airbuddy.co.in/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./airbuddy-upload.keystore",
+    "alias": "airbuddy"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://airbuddy.co.in/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "minSdkVersion": 24,
+  "orientation": "portrait",
+  "fingerprints": [
+    {
+      "name": "upload",
+      "value": "8C:25:63:7A:89:4C:60:8E:33:2D:66:DA:08:81:2D:C4:84:A8:0F:CC:0A:14:8A:66:85:C4:5B:EF:25:90:4C:67"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "displayOverride": [],
+  "appVersion": "1.0.0"
+}
