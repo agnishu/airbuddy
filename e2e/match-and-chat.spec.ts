@@ -32,7 +32,7 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   const card = bela.page.locator(".card", { hasText: "Asha" });
   await expect(card.getByText("Koramangala · under 1 km")).toBeVisible();
   await expect(card.getByText("leaves at the same time")).toBeVisible();
-  await expect(card.getByText("Travelling alone · 1 check-in bag")).toBeVisible();
+  await expect(card.getByRole("img", { name: "Travelling alone · 1 check-in bag" })).toBeVisible();
   await expect(bela.page.getByText("Rao")).toHaveCount(0); // first name only, never the surname
   await card.getByRole("button", { name: "Ask to share" }).click();
   await expect(bela.page.getByText(/Request sent\. Asha has until/)).toBeVisible();
