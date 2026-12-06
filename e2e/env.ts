@@ -55,7 +55,8 @@ export const appEnv: Record<string, string> = {
   VAPID_PRIVATE_KEY: "",
   NEXT_PUBLIC_UBER_CLIENT_ID: "",
   NEXT_PUBLIC_OLA_XAPP_TOKEN: "",
-  NEXT_PUBLIC_SUPPORT_EMAIL: "",
+  NEXT_PUBLIC_SUPPORT_EMAIL: "help@airbuddy.test",
+  NEXT_PUBLIC_GRIEVANCE_OFFICER: "Test Officer",
   ADMIN_LOGINS: ADMIN_PHONE,
   NEXT_TELEMETRY_DISABLED: "1",
 };

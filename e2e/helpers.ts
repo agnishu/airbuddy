@@ -20,8 +20,8 @@ function randomIp() {
   return `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
 }
 
-/** Service-role client for test bookkeeping (cleanup), never used to drive the app. */
-const admin = () => createClient(supabase.url, supabase.secretKey, { auth: { persistSession: false } });
+/** Service-role client for test bookkeeping (cleanup and checking what the database holds), never used to drive the app. */
+export const admin = () => createClient(supabase.url, supabase.secretKey, { auth: { persistSession: false } });
 
 /** Opens a fresh phone-sized browser, as a new visitor would. */
 export async function newPhoneSession(browser: Browser, { showPrompts = false } = {}) {

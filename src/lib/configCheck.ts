@@ -100,6 +100,8 @@ export function checkConfig(env: Env): ConfigCheck[] {
     add("Site", "NEXT_PUBLIC_SITE_URL", "warn", `Set to ${site}, but the live address is https://${production}. Links in alerts may point to the old address.`);
   if (!has(env, "NEXT_PUBLIC_SUPPORT_EMAIL"))
     add("Site", "NEXT_PUBLIC_SUPPORT_EMAIL", "warn", "Not set, so the Profile page shows no email for help.");
+  if (!has(env, "NEXT_PUBLIC_GRIEVANCE_OFFICER"))
+    add("Site", "NEXT_PUBLIC_GRIEVANCE_OFFICER", "warn", "Not set. India's IT Rules require the Grievance Officer's name on the Contact page.");
   if (!has(env, "NEXT_PUBLIC_UPI_ID")) add("Site", "NEXT_PUBLIC_UPI_ID", "warn", "Not set, so the donation card is hidden.");
   if (!has(env, "NEXT_PUBLIC_OLA_XAPP_TOKEN")) add("Site", "NEXT_PUBLIC_OLA_XAPP_TOKEN", "ok", "Not set, so only the Uber button shows. Fine until Ola gives a partner token.");
 

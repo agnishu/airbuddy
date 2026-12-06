@@ -18,6 +18,7 @@ const ready = {
   NEXT_PUBLIC_SITE_URL: "https://airbuddy.co.in",
   VERCEL_PROJECT_PRODUCTION_URL: "airbuddy.co.in",
   NEXT_PUBLIC_SUPPORT_EMAIL: "help@example.com",
+  NEXT_PUBLIC_GRIEVANCE_OFFICER: "Asha Rao",
   NEXT_PUBLIC_UPI_ID: "x@upi",
   NEXT_PUBLIC_OLA_XAPP_TOKEN: "ola",
 };
@@ -55,4 +56,9 @@ test("never shows a secret value", () => {
   for (const secret of ["sb_secret_abc123", "hunter2", "0x4secret", "rapid-secret", "AIza-secret", "vapid-secret", "cron-secret"]) {
     assert.ok(!text.includes(secret), secret);
   }
+});
+
+test("asks for the Grievance Officer's name the law requires", () => {
+  const [p] = problems({ ...ready, NEXT_PUBLIC_GRIEVANCE_OFFICER: undefined });
+  assert.equal(p.setting, "NEXT_PUBLIC_GRIEVANCE_OFFICER");
 });
