@@ -19,13 +19,12 @@ export async function saveProfile(formData: FormData) {
   const gender = String(formData.get("gender") ?? "");
   const next = String(formData.get("next") ?? "/trips");
   const back = (error: string) => redirect(`/profile?error=${error}&next=${encodeURIComponent(next)}`);
-  const { data: current } = await supabase.from("profiles").select("photo_url, terms_accepted_at, gender, full_name").eq("id", user.id).single();
+  const { data: current } = await supabase.from("profiles").select("terms_accepted_at, gender, full_name").eq("id", user.id).single();
   // Gender is chosen once and then locked (the database enforces this too).
   const lockedGender = current?.gender ?? null;
   // So is the name, once the profile is set up: it's checked against boarding passes.
   const lockedName = current?.terms_accepted_at && current.full_name?.trim() ? current.full_name : null;
   if ((!lockedName && !fullName) || (!lockedGender && !GENDERS.includes(gender))) back("1");
-  if (!current?.photo_url) back("photo");
   if (!current?.terms_accepted_at && formData.get("terms") !== "on") back("terms");
 
   const patch = { ...(lockedName ? {} : { full_name: fullName }), ...(lockedGender ? {} : { gender }) };

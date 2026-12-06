@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { avatarPath, isProfileComplete, maskPhone } from "./profile.ts";
 
-test("profile is complete only with name, gender, photo and accepted terms", () => {
+test("profile is complete with name, gender and accepted terms, with or without a photo", () => {
   const full = { full_name: "Asha Rao", gender: "female", photo_url: "https://x/y.jpg", terms_accepted_at: "2026-11-29T00:00:00Z" };
   assert.equal(isProfileComplete(full), true);
   assert.equal(isProfileComplete({ ...full, terms_accepted_at: null }), false);
   assert.equal(isProfileComplete({ ...full, full_name: "  " }), false);
-  assert.equal(isProfileComplete({ ...full, photo_url: null }), false);
+  assert.equal(isProfileComplete({ ...full, photo_url: null }), true);
+  assert.equal(isProfileComplete({ ...full, gender: null }), false);
   assert.equal(isProfileComplete(null), false);
 });
 

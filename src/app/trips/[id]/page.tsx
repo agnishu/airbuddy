@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,6 +11,8 @@ import { BiggerCarNote, PartyIcons } from "@/components/Party";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
+import { Avatar, NoPhotoTag } from "@/components/Avatar";
+import { AddPhoto } from "./AddPhoto";
 import { BoardingPass, VerifiedBadge } from "./BoardingPass";
 
 type Request = {
@@ -22,14 +23,6 @@ type Request = {
   status: RequestStatus;
   expires_at: string;
 };
-
-function Avatar({ src, name }: { src: string | null; name?: string }) {
-  return src ? (
-    <img src={src} alt={name ? `Photo of ${name}` : ""} className="h-12 w-12 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
-  ) : (
-    <div className="h-12 w-12 shrink-0 rounded-full bg-slate-200" aria-hidden />
-  );
-}
 
 function effectiveStatus(r: Request): RequestStatus {
   return r.status === "pending" && new Date(r.expires_at).getTime() < Date.now() ? "expired" : r.status;
@@ -54,14 +47,17 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   if (!trip) notFound();
   const toAirport = trip.direction === "to_airport";
 
-  const [{ data: matchRows }, { data: requestRows }] = await Promise.all([
+  const [{ data: matchRows }, { data: requestRows }, { data: me }] = await Promise.all([
     trip.status === "open" ? supabase.rpc("find_matches", { p_trip_id: id }) : Promise.resolve({ data: [] }),
     supabase
       .from("match_requests")
       .select("id, from_trip_id, to_trip_id, from_user_id, status, expires_at")
       .or(`from_trip_id.eq.${id},to_trip_id.eq.${id}`)
       .order("created_at", { ascending: false }),
+    supabase.from("profiles").select("photo_url").eq("id", user.id).single<{ photo_url: string | null }>(),
   ]);
+  // The photo is optional at sign-up, so riders without one are asked for it here, with the boarding pass.
+  const needsPhoto = !me?.photo_url && trip.status !== "cancelled";
   const matches = (matchRows ?? []) as Match[];
   const requests = ((requestRows ?? []) as Request[]).map((r) => ({ ...r, status: effectiveStatus(r) }));
   const requestFor = (otherTripId: string) =>
@@ -102,6 +98,15 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           {!toAirport && <p className="mt-2 text-xs text-slate-500">Ready for pickup after bags. We update this if the flight is delayed.</p>}
         </section>
 
+        {needsPhoto && (
+          <a href="#your-photo" className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200">
+            <span>
+              <strong>Add your photo.</strong> Riders without one are less likely to be accepted.
+            </span>
+            <span className="shrink-0 font-semibold text-amber-800">Add ↓</span>
+          </a>
+        )}
+
         {typeof error === "string" && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {typeof notice === "string" && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
@@ -130,6 +135,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-semibold">{m?.first_name ?? "A rider"}</span>
                         {m?.boarding_pass_verified && <VerifiedBadge small />}
+                        {m && !m.photo_url && <NoPhotoTag />}
                       </p>
                       {m ? (
                         <>
@@ -199,6 +205,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-semibold">{m.first_name}</span>
                         {m.boarding_pass_verified && <VerifiedBadge small />}
+                        {!m.photo_url && <NoPhotoTag />}
                       </p>
                       <p className="text-slate-600">
                         {m.area} · {m.distance_band}
@@ -227,6 +234,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
             })}
           </section>
         )}
+
+        {needsPhoto && <AddPhoto userId={user.id} />}
 
         {trip.status !== "cancelled" && <BoardingPass tripId={trip.id} verified={!!trip.boarding_pass_verified_at} />}
 

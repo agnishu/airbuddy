@@ -10,7 +10,7 @@ import { createServiceClient, requireUser } from "@/lib/supabase/server";
 import { PhoneLogin } from "@/app/login/PhoneLogin";
 import { deleteAccount, saveProfile, signOut, verifyAddPhone } from "./actions";
 import { LinkGoogle } from "./LinkGoogle";
-import { PhotoUpload } from "./PhotoUpload";
+import { PhotoWithNote } from "./PhotoWithNote";
 import { ProfileSetup } from "./ProfileSetup";
 
 const genders = [
@@ -21,7 +21,6 @@ const genders = [
 ];
 
 const errors: Record<string, string> = {
-  photo: "Please add a photo so your match can recognise you.",
   terms:
     "Please confirm you're 18 or older and agree to the Terms and Privacy Policy.",
   confirm: "Tick the box to confirm you want to delete your account.",
@@ -107,14 +106,14 @@ export default async function ProfilePage({
       <main className="flex-1 space-y-6 px-4 py-6">
         {!complete && (
           <p className="text-sm text-slate-600">
-            One quick step before you find a ride buddy. Your photo and first
-            name help the other rider spot you at the pickup point.
+            One quick step before you find a ride buddy. Your first name and
+            photo help the other rider spot you at the pickup point.
           </p>
         )}
 
         {complete ? (
           <>
-            <PhotoUpload userId={user.id} initialUrl={profile?.photo_url ?? null} />
+            <PhotoWithNote userId={user.id} initialUrl={profile?.photo_url ?? null} />
             {notices}
           </>
         ) : (

@@ -36,29 +36,23 @@ test.describe("Landing page and sign-up", () => {
     await context.close();
   });
 
-  test("a new rider must add a photo, name, gender and consent before using the app", async ({ browser }) => {
+  test("a new rider must add a name, gender and consent before using the app; the photo is optional", async ({ browser }) => {
     const { page, errors, context } = await newPhoneSession(browser);
     const phone = newPhone();
     await logIn(page, phone);
     await expect(page).toHaveURL(/\/profile/);
     await expect(page.getByRole("heading", { name: "Set up your profile" })).toBeVisible();
 
-    // Without a photo, Continue explains what's missing.
-    await page.getByLabel("Name", { exact: true }).fill("Kiran Shetty");
-    await page.getByLabel("Man", { exact: true }).check();
-    await page.getByLabel(/I.m 18 or older/).check();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByText("Please add a photo so your match can recognise you.")).toBeVisible();
-    // What the rider typed is still there.
-    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Kiran Shetty");
-    await expect(page.getByLabel("Man", { exact: true })).toBeChecked();
-    await expect(page.getByLabel(/I.m 18 or older/)).toBeChecked();
+    // The photo is marked optional, with the warning about trust and looking like your photo.
+    await expect(page.getByText("(optional, you can add it later)")).toBeVisible();
+    await expect(page.getByText("Without a photo, riders are less likely to trust you")).toBeVisible();
+    await expect(page.getByText(/riders can cancel the ride without giving a reason, and your account can be blocked/)).toBeVisible();
 
     // Skipping the profile isn't possible: other pages send the rider back.
     await page.goto("/trips");
     await expect(page).toHaveURL(/\/profile/);
 
-    await setUpProfile(page, { name: "Kiran Shetty", gender: "Man" });
+    await setUpProfile(page, { name: "Kiran Shetty", gender: "Man", photo: false });
     await expect(page.getByRole("link", { name: "Add your flight" })).toBeVisible();
     expect(errors).toEqual([]);
     await context.close();
