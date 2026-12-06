@@ -8,7 +8,7 @@ import { attentionItems, SERVICES, sumStats, type ErrorRow, type JobRow, type St
 import { checkConfig, type CheckStatus } from "@/lib/configCheck";
 import { deviceSummary } from "@/lib/feedback";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
-import { setFeedbackStatus } from "./actions";
+import { reviewReports, setFeedbackStatus } from "./actions";
 
 export const metadata: Metadata = { title: "Admin · Airbuddy", robots: { index: false } };
 
@@ -22,7 +22,19 @@ type FeedbackRow = {
   created_at: string;
   profiles: { full_name: string } | null;
 };
-type ReportRow = { reason: string; created_at: string };
+type Person = { full_name: string; created_at: string; paused?: boolean } | null;
+type ReportRow = {
+  id: string;
+  reason: string;
+  created_at: string;
+  reporter_id: string;
+  reported_id: string;
+  request_id: string | null;
+  reporter: Person;
+  reported: Person;
+};
+type ChatLine = { request_id: string; sender_id: string; kind: string; body: string; created_at: string };
+type PausedRow = { id: string; full_name: string };
 
 const ist = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const when = (iso: string | null) => (iso ? ist.format(new Date(iso)) : "never");
@@ -72,10 +84,9 @@ export default async function AdminPage() {
   const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
   const nowIso = now.toISOString();
 
-  const [stats, riders, paused, openTrips, confirmedTrips, sms, flights, feedbackNew, feedbackDone, errors, reports, reportCount, jobs] = await Promise.all([
+  const [stats, riders, openTrips, confirmedTrips, sms, flights, feedbackNew, feedbackDone, errors, reports, reportCount, jobs, pausedRiders] = await Promise.all([
     db.from("daily_stats").select("day, metric, count").gte("day", new Date(now.getTime() - 31 * 86_400_000).toISOString().slice(0, 10)),
     db.from("profiles").select("id", { count: "exact", head: true }),
-    db.from("profiles").select("id", { count: "exact", head: true }).eq("paused", true),
     db.from("trips").select("id", { count: "exact", head: true }).eq("status", "open").gte("ride_time", nowIso),
     db.from("trips").select("id", { count: "exact", head: true }).eq("status", "matched").gte("ride_time", nowIso),
     db.from("phone_verifications").select("id", { count: "exact", head: true }).gte("created_at", ago(24)),
@@ -83,9 +94,15 @@ export default async function AdminPage() {
     db.from("feedback").select("id, kind, message, page, device, status, created_at, profiles(full_name)").eq("status", "new").order("created_at", { ascending: false }).limit(50),
     db.from("feedback").select("id, kind, message, page, device, status, created_at, profiles(full_name)").eq("status", "done").order("created_at", { ascending: false }).limit(10),
     db.from("app_errors").select("source, message, created_at").gte("created_at", ago(24 * 7)).order("created_at", { ascending: false }).limit(500),
-    db.from("reports").select("reason, created_at").gte("created_at", ago(24 * 30)).order("created_at", { ascending: false }).limit(5),
+    db
+      .from("reports")
+      .select("id, reason, created_at, reporter_id, reported_id, request_id, reporter:profiles!reports_reporter_id_fkey(full_name, created_at), reported:profiles!reports_reported_id_fkey(full_name, created_at, paused)")
+      .eq("status", "new")
+      .order("created_at", { ascending: true })
+      .limit(100),
     db.from("reports").select("id", { count: "exact", head: true }).gte("created_at", ago(24 * 7)),
     db.rpc("admin_job_status"),
+    db.from("profiles").select("id, full_name").eq("paused", true).order("full_name").limit(100),
   ]);
 
   const { get } = sumStats((stats.data ?? []) as StatRow[], now);
@@ -97,12 +114,29 @@ export default async function AdminPage() {
   const smsLimit = Number(process.env.OTP_DAILY_LIMIT) || 500;
   const flightLimit = Number(process.env.FLIGHT_LOOKUPS_PER_MONTH) || 180;
 
+  // Open reports grouped by the rider they're about, oldest first, with the chat each came from.
+  const openReports = (reports.data ?? []) as unknown as ReportRow[];
+  const requestIds = [...new Set(openReports.map((r) => r.request_id).filter((id): id is string => Boolean(id)))];
+  const { data: chatRows } = requestIds.length
+    ? await db.from("messages").select("request_id, sender_id, kind, body, created_at").in("request_id", requestIds).order("created_at").limit(500)
+    : { data: [] };
+  const chats = new Map<string, ChatLine[]>();
+  for (const m of (chatRows ?? []) as ChatLine[]) chats.set(m.request_id, [...(chats.get(m.request_id) ?? []), m]);
+  const byRider = new Map<string, ReportRow[]>();
+  for (const r of openReports) byRider.set(r.reported_id, [...(byRider.get(r.reported_id) ?? []), r]);
+  const reviewedPaused = ((pausedRiders.data ?? []) as PausedRow[]).filter((p) => !byRider.has(p.id));
+  const age = (iso?: string) => {
+    if (!iso) return "";
+    const days = Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000);
+    return days < 1 ? "joined today" : `joined ${days} day${days === 1 ? "" : "s"} ago`;
+  };
+
   const attention = attentionItems({
     config,
     errors: errorRows,
     newProblems: fresh.filter((f) => f.kind === "problem").length,
     newIdeas: fresh.filter((f) => f.kind !== "problem").length,
-    safetyReports7d: reportCount.count ?? 0,
+    reportsToReview: openReports.length,
     smsToday: sms.count ?? 0,
     smsLimit,
     flightsMonth: flights.count ?? 0,
@@ -288,18 +322,78 @@ export default async function AdminPage() {
 
         <Section id="safety" title="Safety reports">
           <p className="text-sm text-slate-600">
-            {reportCount.count ?? 0} in the last 7 days. {paused.count ?? 0} account{paused.count === 1 ? " is" : "s are"} paused after two reports.
+            {openReports.length} to review. {reportCount.count ?? 0} in the last 7 days. Reply to the person who reported within a day, and
+            call 112 or the police for anything criminal.
           </p>
-          {((reports.data ?? []) as ReportRow[]).length > 0 && (
-            <ul className="card space-y-2 text-sm">
-              {((reports.data ?? []) as ReportRow[]).map((r, i) => (
-                <li key={i}>
-                  <span className="text-slate-500">{when(r.created_at)}</span> {r.reason}
-                </li>
-              ))}
-            </ul>
+          {[...byRider.entries()].map(([riderId, list]) => {
+            const who = list[0].reported;
+            return (
+              <div key={riderId} className="card space-y-3" data-testid="report-group">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="font-medium">
+                    About {who?.full_name || "a deleted account"}{" "}
+                    <span className="text-sm font-normal text-slate-500">· {age(who?.created_at)}</span>
+                  </p>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${who?.paused ? "bg-red-50 text-red-700" : "bg-slate-100 text-slate-700"}`}>
+                    {who?.paused ? "Paused" : "Active"}
+                  </span>
+                </div>
+                <ul className="space-y-3 text-sm">
+                  {list.map((r) => {
+                    const chat = r.request_id ? (chats.get(r.request_id) ?? []) : [];
+                    return (
+                      <li key={r.id} className="space-y-1 border-t border-slate-100 pt-2">
+                        <p className="whitespace-pre-wrap break-words">{r.reason}</p>
+                        <p className="text-slate-500">
+                          From {r.reporter?.full_name?.split(" ")[0] ?? "a deleted account"} ({age(r.reporter?.created_at)}) · {when(r.created_at)}
+                        </p>
+                        {chat.length > 0 && (
+                          <details>
+                            <summary className="cursor-pointer text-sky-700">Their chat ({chat.length} messages)</summary>
+                            <ul className="mt-2 space-y-1 rounded-lg bg-slate-50 p-2">
+                              {chat.map((m, i) => (
+                                <li key={i}>
+                                  <span className="font-medium">{m.sender_id === r.reported_id ? (who?.full_name?.split(" ")[0] ?? "Them") : (r.reporter?.full_name?.split(" ")[0] ?? "Reporter")}:</span>{" "}
+                                  {m.kind === "plan" ? "(ride plan)" : m.body}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <form action={reviewReports} className="flex gap-2">
+                  <input type="hidden" name="rider" value={riderId} />
+                  <button name="decision" value="pause" className="btn flex-1 bg-red-700 text-sm text-white hover:bg-red-800">
+                    {who?.paused ? "Keep paused" : "Pause account"}
+                  </button>
+                  <button name="decision" value="restore" className="btn-secondary flex-1 text-sm">
+                    {who?.paused ? "Restore account" : "No action needed"}
+                  </button>
+                </form>
+              </div>
+            );
+          })}
+          {reviewedPaused.length > 0 && (
+            <details className="card text-sm">
+              <summary className="cursor-pointer font-medium">Paused accounts ({reviewedPaused.length})</summary>
+              <ul className="mt-2 divide-y divide-slate-100">
+                {reviewedPaused.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-2 py-2">
+                    <span>{p.full_name || "No name"}</span>
+                    <form action={reviewReports}>
+                      <input type="hidden" name="rider" value={p.id} />
+                      <button name="decision" value="restore" className="text-sm font-medium text-sky-700">
+                        Restore
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
-          <p className="text-sm text-slate-500">To review a report, open Supabase › Table Editor › reports.</p>
         </Section>
 
         <Section id="jobs" title="Background jobs">
