@@ -11,6 +11,8 @@ const PORT = Number(process.env.MOCK_PORT ?? 4010);
 // VerifyNow: which number each code was sent to.
 const sent = new Map<string, string>();
 let nextVerification = 1000;
+// 2Factor: the session ids handed out.
+const twoFactorSessions = new Set<string>();
 
 function json(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -83,6 +85,24 @@ const server = createServer(async (req, res) => {
         return json(res, 200, { responseCode: 200, data: { verificationStatus: "VERIFICATION_COMPLETED", mobileNumber: mobile } });
       }
       return json(res, 400, { responseCode: 702, data: { responseCode: "702", verificationStatus: "VERIFICATION_FAILED" } });
+    }
+  }
+
+  // --- 2Factor (SMS login codes): /API/V1/<key>/SMS/<+91number>/AUTOGEN[/<template>] and /SMS/VERIFY/<session>/<code> ---
+  if (host === "2factor.in") {
+    const m = path.match(/^\/API\/V1\/([^/]+)\/SMS\/(.+)$/);
+    if (m && decodeURIComponent(m[1]) !== "mock") return json(res, 200, { Status: "Error", Details: "Invalid API Key" });
+    const verify = m?.[2].match(/^VERIFY\/([^/]+)\/([^/]+)$/);
+    if (verify) {
+      if (!twoFactorSessions.has(verify[1])) return json(res, 200, { Status: "Error", Details: "Invalid API / SessionId Combination - No Entry Exists" });
+      return json(res, 200, verify[2] === OTP_CODE ? { Status: "Success", Details: "OTP Matched" } : { Status: "Error", Details: "OTP Mismatch" });
+    }
+    const send = m?.[2].match(/^([^/]+)\/AUTOGEN(\/[^/]+)?$/);
+    if (send) {
+      if (!/^(\+91)?\d{10}$/.test(decodeURIComponent(send[1]))) return json(res, 200, { Status: "Error", Details: "Invalid Phone Number - Length Mismatch(Expected: 10)" });
+      const session = `mock-2f-${nextVerification++}`;
+      twoFactorSessions.add(session);
+      return json(res, 200, { Status: "Success", Details: session });
     }
   }
 

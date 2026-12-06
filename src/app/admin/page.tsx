@@ -8,7 +8,9 @@ import { attentionItems, SERVICES, sumStats, type ErrorRow, type JobRow, type St
 import { checkConfig, type CheckStatus } from "@/lib/configCheck";
 import { deviceSummary } from "@/lib/feedback";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
-import { reviewReports, setFeedbackStatus } from "./actions";
+import { isProviderConfigured, OTP_PROVIDERS, type OtpProvider } from "@/lib/otpProvider";
+import { currentOtpProvider } from "@/lib/otpSettings";
+import { reviewReports, setFeedbackStatus, setOtpProvider } from "./actions";
 
 export const metadata: Metadata = { title: "Admin · Airbuddy", robots: { index: false } };
 
@@ -74,7 +76,13 @@ function Meter({ label, used, limit, hint }: { label: string; used: number; limi
   );
 }
 
-export default async function AdminPage() {
+const OTP_NOTICES: Record<string, { ok: boolean; text: string }> = {
+  saved: { ok: true, text: "Saved. The next login code goes through this service." },
+  "not-set": { ok: false, text: "That service's keys aren't in Vercel yet, so it can't be picked." },
+  failed: { ok: false, text: "Couldn't save. Run the SMS service SQL in Supabase, then try again." },
+};
+
+export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const { user } = await requireUser();
   // Anyone else gets an ordinary "page not found", so the page's existence isn't advertised.
   if (!(await isAdmin(user))) notFound();
@@ -84,6 +92,12 @@ export default async function AdminPage() {
   const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
   const nowIso = now.toISOString();
 
+  const [{ otp }, otpProvider, twoFactorToday] = await Promise.all([
+    searchParams,
+    currentOtpProvider(),
+    db.from("phone_verifications").select("id", { count: "exact", head: true }).like("verification_id", "2factor:%").gte("created_at", new Date(now.getTime() - 86_400_000).toISOString()),
+  ]);
+  const otpNotice = typeof otp === "string" ? otp : undefined;
   const [stats, riders, openTrips, confirmedTrips, sms, flights, feedbackNew, feedbackDone, errors, reports, reportCount, jobs, pausedRiders] = await Promise.all([
     db.from("daily_stats").select("day, metric, count").gte("day", new Date(now.getTime() - 31 * 86_400_000).toISOString().slice(0, 10)),
     db.from("profiles").select("id", { count: "exact", head: true }),
@@ -106,7 +120,7 @@ export default async function AdminPage() {
   ]);
 
   const { get } = sumStats((stats.data ?? []) as StatRow[], now);
-  const config = checkConfig(process.env);
+  const config = checkConfig(process.env, { otpProvider });
   const errorRows = (errors.data ?? []) as ErrorRow[];
   const jobRows = (jobs.data ?? []) as (JobRow & { schedule: string; last_message: string | null })[];
   const fresh = (feedbackNew.data ?? []) as unknown as FeedbackRow[];
@@ -416,6 +430,46 @@ export default async function AdminPage() {
               ))}
             </ul>
           )}
+        </Section>
+
+        <Section id="login-codes" title="Login codes">
+          <p className="text-sm text-slate-600">
+            Which SMS service sends login codes. Switching takes effect on the next code, with no redeploy. Codes already sent still work.
+            The same limits and bot check apply to both.
+          </p>
+          {otpNotice && OTP_NOTICES[otpNotice] && (
+            <p role="status" className={`card text-sm ${OTP_NOTICES[otpNotice].ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+              {OTP_NOTICES[otpNotice].text}
+            </p>
+          )}
+          <ul className="card divide-y divide-slate-100 p-0 text-sm">
+            {(Object.keys(OTP_PROVIDERS) as OtpProvider[]).map((p) => {
+              const inUse = p === otpProvider;
+              const ready = isProviderConfigured(p, process.env);
+              const sentToday = p === "twofactor" ? (twoFactorToday.count ?? 0) : Math.max(0, (sms.count ?? 0) - (twoFactorToday.count ?? 0));
+              return (
+                <li key={p} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="font-medium">
+                      {OTP_PROVIDERS[p].name}
+                      {inUse && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">In use</span>}
+                    </p>
+                    <p className="text-slate-600">
+                      {ready ? `${sentToday} code${sentToday === 1 ? "" : "s"} in the last 24 hours` : `Add ${OTP_PROVIDERS[p].settings.join(" and ")} in Vercel, then redeploy`}
+                    </p>
+                  </div>
+                  {!inUse && (
+                    <form action={setOtpProvider}>
+                      <input type="hidden" name="provider" value={p} />
+                      <button className="btn-secondary px-3 py-1.5 text-sm disabled:opacity-50" disabled={!ready} aria-label={`Use ${OTP_PROVIDERS[p].name}`}>
+                        Use this
+                      </button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </Section>
 
         <Section id="settings" title="Settings check">
