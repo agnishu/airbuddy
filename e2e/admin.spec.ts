@@ -126,3 +126,33 @@ test("a safety report alerts the admin, who reviews it with the chat and closes 
   expect(nita.errors).toEqual([]);
   expect(bela.errors).toEqual([]);
 });
+
+test("the admin switches login codes to 2Factor and back, and riders log in through whichever is picked", async ({ rider }) => {
+  test.setTimeout(120_000);
+  const db = admin();
+  const nita = await rider({ name: "Nita Admin", gender: "Woman", phone: ADMIN_PHONE });
+  try {
+    await nita.page.goto("/admin#login-codes");
+    const section = nita.page.locator("#login-codes");
+    await expect(section.getByRole("listitem").filter({ hasText: "Message Central VerifyNow" })).toContainText("In use");
+    await section.getByRole("button", { name: "Use 2Factor" }).click();
+    await expect(section.getByRole("status")).toContainText("Saved");
+    await expect(section.getByRole("listitem").filter({ hasText: "2Factor" })).toContainText("In use");
+
+    // A new rider now gets their code from 2Factor (the stand-in accepts the usual test code).
+    const ravi = await rider({ name: "Ravi Kumar" });
+    const { data: twoFactorCode } = await db.from("phone_verifications").select("verification_id").eq("phone", ravi.phone).single();
+    expect(twoFactorCode?.verification_id).toMatch(/^2factor:/);
+    expect(ravi.errors).toEqual([]);
+
+    // And back to VerifyNow.
+    await section.getByRole("button", { name: "Use Message Central VerifyNow" }).click();
+    await expect(section.getByRole("listitem").filter({ hasText: "Message Central VerifyNow" })).toContainText("In use");
+    const meera = await rider({ name: "Meera Iyer", gender: "Woman" });
+    const { data: verifyNowCode } = await db.from("phone_verifications").select("verification_id").eq("phone", meera.phone).single();
+    expect(verifyNowCode?.verification_id).not.toMatch(/^2factor:/);
+    expect(nita.errors).toEqual([]);
+  } finally {
+    await db.from("app_settings").upsert({ key: "otp_provider", value: "verifynow" }, { onConflict: "key" });
+  }
+});

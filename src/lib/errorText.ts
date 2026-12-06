@@ -25,5 +25,5 @@ export function errorText(args: unknown[]): { source: string; message: string } 
 
 /** Error messages that usually mean an API key or account setting is wrong, not a passing glitch. */
 export function looksLikeKeyProblem(message: string) {
-  return /HTTP (401|403)\b|REQUEST_DENIED|API key|not subscribed|PERMISSION_DENIED|BILLING/i.test(message);
+  return /HTTP (401|403)\b|REQUEST_DENIED|API key|not subscribed|PERMISSION_DENIED|BILLING|insufficient (balance|credit)/i.test(message);
 }

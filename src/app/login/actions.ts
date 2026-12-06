@@ -6,7 +6,10 @@ import { normalizeIndianMobile, parseTestNumbers, phoneLoginEmail } from "@/lib/
 import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { passesBotCheck } from "@/lib/turnstile";
-import { sendCode, VerifyNowError } from "@/lib/verifynow";
+import { sendCode as sendVerifyNowCode, VerifyNowError } from "@/lib/verifynow";
+import { sendCode as sendTwoFactorCode, TwoFactorError } from "@/lib/twofactor";
+import { storedVerificationId } from "@/lib/otpProvider";
+import { currentOtpProvider } from "@/lib/otpSettings";
 import { redeemPhoneCode } from "@/lib/phoneCode";
 import { logError } from "@/lib/errorLog";
 
@@ -56,10 +59,13 @@ export async function sendLoginCode(formData: FormData): Promise<SendResult> {
   if (parseTestNumbers(process.env.OTP_TEST_NUMBERS).has(mobile)) {
     verificationId = "test";
   } else {
+    // The SMS service the admin picked on the dashboard. The same limits and bot check apply to both.
+    const provider = await currentOtpProvider();
     try {
-      verificationId = await sendCode(mobile);
+      const id = provider === "twofactor" ? await sendTwoFactorCode(mobile) : await sendVerifyNowCode(mobile);
+      verificationId = storedVerificationId(provider, id);
     } catch (e) {
-      return { error: e instanceof VerifyNowError ? e.message : "Couldn't send the code. Try again." };
+      return { error: e instanceof VerifyNowError || e instanceof TwoFactorError ? e.message : "Couldn't send the code. Try again." };
     }
   }
 

@@ -39,6 +39,7 @@ export const appEnv: Record<string, string> = {
   E2E_MOCK_URL: `http://127.0.0.1:${MOCK_PORT}`,
   VERIFYNOW_CUSTOMER_ID: "mock",
   VERIFYNOW_PASSWORD: "mock",
+  TWOFACTOR_API_KEY: "mock",
   PHONE_LOGIN_EMAIL_DOMAIN: "phone.airbuddy.test",
   OTP_TEST_NUMBERS: "",
   OTP_DAILY_LIMIT: "100000",

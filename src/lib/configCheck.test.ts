@@ -62,3 +62,16 @@ test("asks for the Grievance Officer's name the law requires", () => {
   const [p] = problems({ ...ready, NEXT_PUBLIC_GRIEVANCE_OFFICER: undefined });
   assert.equal(p.setting, "NEXT_PUBLIC_GRIEVANCE_OFFICER");
 });
+
+test("only the SMS service picked for login codes must be set up", () => {
+  // VerifyNow in use, 2Factor not set: fine.
+  assert.deepEqual(problems(ready), []);
+  // Switched to 2Factor without its key: an error naming the setting to add.
+  const [p] = checkConfig(ready, { otpProvider: "twofactor" }).filter((c) => c.status !== "ok");
+  assert.equal(p.setting, "TWOFACTOR_API_KEY");
+  assert.equal(p.status, "error");
+  // 2Factor set up and in use, VerifyNow keys gone: still fine.
+  const twoFactorOnly = { ...ready, VERIFYNOW_CUSTOMER_ID: "", VERIFYNOW_PASSWORD: "", TWOFACTOR_API_KEY: "2f-secret" };
+  assert.deepEqual(checkConfig(twoFactorOnly, { otpProvider: "twofactor" }).filter((c) => c.status !== "ok"), []);
+  assert.ok(!JSON.stringify(checkConfig(twoFactorOnly, { otpProvider: "twofactor" })).includes("2f-secret"));
+});
