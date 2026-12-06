@@ -1,5 +1,5 @@
-/* eslint-disable @next/next/no-img-element */
 import { notFound } from "next/navigation";
+import { Avatar } from "@/components/Avatar";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
 import { requireUser } from "@/lib/supabase/server";
@@ -91,11 +91,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
       />
       <main className="flex flex-1 flex-col">
         <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 text-sm">
-          {details.partner_photo_url ? (
-            <img src={details.partner_photo_url} alt="" className="h-10 w-10 rounded-full object-cover" referrerPolicy="no-referrer" />
-          ) : (
-            <div className="h-10 w-10 rounded-full bg-slate-200" />
-          )}
+          <Avatar src={details.partner_photo_url} name={details.partner_first_name} size="sm" />
           <p className="flex-1 text-slate-600">
             {details.partner_first_name} from {details.partner_area}
             {details.direction === "to_airport" ? ` · going to ${details.airport_iata}` : ` · coming from ${details.airport_iata}`}
@@ -112,7 +108,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
                 </p>
               ) : null}
             </div>
-            <SafetyNote name={details.partner_first_name} details={shareDetails} />
+            <SafetyNote name={details.partner_first_name} hasPhoto={!!details.partner_photo_url} details={shareDetails} />
             {booking && (
               <Booking
                 requestId={id}
@@ -165,7 +161,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
 }
 
 /** Pinned at the top of a confirmed ride: what to check when you meet, and sharing with family. */
-function SafetyNote({ name, details }: { name: string; details: ShareDetails }) {
+function SafetyNote({ name, hasPhoto, details }: { name: string; hasPhoto: boolean; details: ShareDetails }) {
   return (
     <section className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" aria-labelledby="safety-note">
       <h2 id="safety-note" className="flex items-center gap-1.5 font-semibold">
@@ -178,7 +174,14 @@ function SafetyNote({ name, details }: { name: string; details: ShareDetails }) 
         <li>
           {name} is someone you met on Airbuddy. We check phone numbers and boarding passes, but we can&apos;t promise who anyone is.
         </li>
-        <li>When you meet, check {name} looks like their photo before you get in.</li>
+        {hasPhoto ? (
+          <li>When you meet, check {name} looks like their photo before you get in.</li>
+        ) : (
+          <li>
+            {name} hasn&apos;t added a photo, so take extra care. Ask what they&apos;re wearing, and check the name on their boarding pass when
+            you meet.
+          </li>
+        )}
         <li>
           It&apos;s your call. If anything feels off, you don&apos;t have to share. Cancel from Safety at the top, no reason needed.
         </li>

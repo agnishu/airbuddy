@@ -74,7 +74,7 @@ export function PhotoUpload({
         </label>
         <div className="text-sm text-slate-600">
           <p>Other riders see your first name and photo. Your phone number, email and address stay private.</p>
-          <p className="mt-1 font-medium text-sky-700">{busy ? "Uploading..." : url ? "Tap the photo to change it" : "A clear face photo is required"}</p>
+          <p className="mt-1 font-medium text-sky-700">{busy ? "Uploading..." : url ? "Tap the photo to change it" : "Add a clear photo of your face"}</p>
         </div>
       </div>
       <div className="flex gap-2">

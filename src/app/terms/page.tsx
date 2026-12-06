@@ -37,8 +37,9 @@ export default function TermsPage() {
 
       <h2>Who can use it</h2>
       <p>
-        You must be 18 or older, use your real name and a recent photo of yourself, and have only one account. We remove accounts of
-        anyone under 18.
+        You must be 18 or older, use your real name, and have only one account. A photo is optional, but if you add one it must be a
+        clear, recent photo of your own face. If you don&apos;t look like your photo when you meet, riders can cancel the ride without
+        giving a reason, and we can block your account. We remove accounts of anyone under 18.
       </p>
 
       <h2>What you must not do</h2>

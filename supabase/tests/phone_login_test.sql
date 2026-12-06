@@ -23,13 +23,9 @@ insert into trips (id, user_id, direction, flight_number, flight_date, airport_i
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 
-do $$ begin
-  perform request_match('10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000b');
-  raise exception 'FAILED: requested without a photo';
-exception when raise_exception then
-  if sqlerrm like 'FAILED%' then raise; end if;
-  raise notice 'ok: a photo is needed before sending a request';
-end $$;
+-- A photo is optional: a rider without one can still ask to share.
+select request_match('10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000b') as req \gset
+select pg_temp.check(:'req' is not null, 'without a photo, the request still goes through');
 
 -- Photo URLs must point at the rider's own upload.
 do $$ begin
@@ -49,20 +45,10 @@ end $$;
 update profiles set photo_url = 'https://abc.supabase.co/storage/v1/object/public/avatars/00000000-0000-0000-0000-00000000000a/1730000000.jpg' where id = auth.uid();
 select pg_temp.check((select photo_url like '%/avatars/00000000-0000-0000-0000-00000000000a/%' from profiles), 'own upload accepted');
 
-select request_match('10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000b') as req \gset
-select pg_temp.check(:'req' is not null, 'with a photo, the request goes through');
-
--- Accepting also needs a photo.
+-- Accepting needs no photo either.
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
-do $$ begin
-  perform respond_to_request((select id from match_requests limit 1), true);
-  raise exception 'FAILED: accepted without a photo';
-exception when raise_exception then
-  if sqlerrm like 'FAILED%' then raise; end if;
-  raise notice 'ok: a photo is needed before accepting';
-end $$;
-select respond_to_request(:'req', false);
-select pg_temp.check((select status from match_requests where id = :'req') = 'declined', 'declining needs no photo');
+select respond_to_request(:'req', true);
+select pg_temp.check((select status from match_requests where id = :'req') = 'accepted', 'accepting needs no photo');
 
 -- Storage: riders upload only into their own folder.
 insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-00000000000b/me.jpg');

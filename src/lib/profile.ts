@@ -1,8 +1,8 @@
-/** Riders can use Airbuddy once they have a photo, a name, a gender and have accepted the terms. */
+/** Riders can use Airbuddy once they have a name, a gender and have accepted the terms. A photo is optional. */
 export function isProfileComplete(
   profile: { full_name?: string | null; gender?: string | null; photo_url?: string | null; terms_accepted_at?: string | null } | null,
 ) {
-  return Boolean(profile?.full_name?.trim() && profile.gender && profile.photo_url && profile.terms_accepted_at);
+  return Boolean(profile?.full_name?.trim() && profile.gender && profile.terms_accepted_at);
 }
 
 export const PROFILE_FIELDS = "full_name, gender, photo_url, terms_accepted_at";
