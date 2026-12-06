@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { attentionItems, indiaDate, sumStats } from "./adminSummary.ts";
 
 const now = new Date("2026-12-03T10:00:00Z"); // 15:30 in India
-const base = { config: [], errors: [], newProblems: 0, newIdeas: 0, safetyReports7d: 0, smsToday: 0, smsLimit: 500, flightsMonth: 0, flightLimit: 2400, jobs: [], now };
+const base = { config: [], errors: [], newProblems: 0, newIdeas: 0, reportsToReview: 0, smsToday: 0, smsLimit: 500, flightsMonth: 0, flightLimit: 2400, jobs: [], now };
 
 test("days are counted in India time", () => {
   assert.equal(indiaDate(new Date("2026-12-02T19:00:00Z")), "2026-12-03"); // 00:30 IST
@@ -49,4 +49,9 @@ test("a stalled or failed background job is flagged", () => {
     ],
   });
   assert.deepEqual(items.map((i) => i.text), ['Background job "purge-old-trips" failed last time', 'Background job "flight-check" hasn\'t run recently']);
+});
+
+test("open safety reports come first, as reports to review", () => {
+  const [first] = attentionItems({ ...base, reportsToReview: 2, newProblems: 1 });
+  assert.deepEqual(first, { level: "error", text: "2 safety reports to review", href: "#safety" });
 });

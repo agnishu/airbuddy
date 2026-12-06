@@ -1,5 +1,5 @@
 import { ADMIN_PHONE } from "./env";
-import { deleteGoogleRider, expect, newGoogleSession, setUpProfile, test } from "./helpers";
+import { addTripToAirport, admin, deleteGoogleRider, expect, newGoogleSession, setUpProfile, test } from "./helpers";
 
 test("a rider reports a problem, and only the admin sees it on the dashboard", async ({ rider }) => {
   const asha = await rider({ name: "Asha Rao", gender: "Woman" });
@@ -72,4 +72,57 @@ test("a rider who writes the admin's number into their own login data still can'
   } finally {
     await deleteGoogleRider(email);
   }
+});
+
+test("a safety report alerts the admin, who reviews it with the chat and closes it", async ({ rider }) => {
+  test.setTimeout(150_000);
+  const nita = await rider({ name: "Nita Admin", gender: "Woman", phone: ADMIN_PHONE });
+  const asha = await rider({ name: "Asha Rao", gender: "Woman" });
+  const bela = await rider({ name: "Bela Shah", gender: "Woman" });
+
+  // Asha and Bela match and start chatting.
+  await addTripToAirport(asha.page, { search: "80 Feet", suggestion: "80 Feet Road" });
+  await addTripToAirport(bela.page, { search: "Sony World", suggestion: "Sony World Junction" });
+  await bela.page.locator(".card", { hasText: "Asha" }).getByRole("button", { name: "Ask to share" }).click();
+  await expect(bela.page.getByText(/Request sent/)).toBeVisible();
+  await asha.page.goto("/trips");
+  await asha.page.getByText("Someone wants to share").click();
+  await asha.page.getByRole("button", { name: "Accept and chat" }).click();
+  await expect(asha.page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  const chatUrl = asha.page.url();
+  await asha.page.getByLabel("Message Bela").fill("Send me your home address first");
+  await asha.page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(asha.page.getByText("Send me your home address first")).toBeVisible();
+
+  // Bela reports Asha from Safety in the chat.
+  await bela.page.goto(`${chatUrl}?report=1`);
+  await bela.page.getByLabel("Report Asha").fill("Kept asking for my home address");
+  await bela.page.getByRole("button", { name: "Report and block" }).click();
+  await expect(bela.page.getByText(/Thanks for reporting/)).toBeVisible();
+
+  // The admin gets an alert for it.
+  const { data: nitaLogin } = await admin().from("phone_logins").select("user_id").eq("phone", ADMIN_PHONE).single();
+  const { data: alerts } = await admin().from("notifications").select("title, body, url").eq("user_id", nitaLogin!.user_id);
+  expect(alerts).toContainEqual({ title: "New safety report", body: "Asha Rao: Kept asking for my home address", url: "/admin#safety" });
+
+  // On the dashboard: the report, who sent it, and the chat it came from.
+  await nita.page.goto("/admin");
+  await expect(nita.page.getByText("1 safety report to review")).toBeVisible();
+  const group = nita.page.getByTestId("report-group").filter({ hasText: "About Asha Rao" });
+  await expect(group.getByText("Kept asking for my home address")).toBeVisible();
+  await expect(group.getByText(/From Bela \(joined today\)/)).toBeVisible();
+  await group.getByText(/Their chat/).click();
+  await expect(group.getByText("Asha: Send me your home address first")).toBeVisible();
+
+  // Pausing it closes the review; the paused account can be restored later.
+  await group.getByRole("button", { name: "Pause account" }).click();
+  await expect(group).toHaveCount(0);
+  const { data: asha2 } = await admin().from("profiles").select("paused").eq("full_name", "Asha Rao").single();
+  expect(asha2?.paused).toBe(true);
+  await nita.page.getByText(/Paused accounts/).click();
+  await nita.page.getByRole("listitem").filter({ hasText: "Asha Rao" }).getByRole("button", { name: "Restore" }).click();
+  await expect(nita.page.getByText(/Paused accounts/)).toHaveCount(0);
+
+  expect(nita.errors).toEqual([]);
+  expect(bela.errors).toEqual([]);
 });

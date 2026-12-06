@@ -144,7 +144,13 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
--- Two reports from different riders pause an account and hide it from matching.
+-- Two reports from different established riders (over a day old, verified number) pause an
+-- account and hide it from matching. (report_review_test.sql covers new accounts.)
+update profiles set created_at = now() - interval '7 days'
+where id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b');
+insert into phone_logins (phone, user_id) values
+  ('9000000011', '00000000-0000-0000-0000-00000000000a'),
+  ('9000000012', '00000000-0000-0000-0000-00000000000b');
 insert into reports (reporter_id, reported_id, reason) values
   ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000c', 'no-show'),
   ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000c', 'rude');

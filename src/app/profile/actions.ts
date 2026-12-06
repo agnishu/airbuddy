@@ -67,6 +67,7 @@ export async function deleteAccount(formData: FormData) {
   after(deliverPending);
 
   const admin = createServiceClient();
+  await keepDeletionRecord(admin, user.id, user.email);
   const { data: files } = await admin.storage.from("avatars").list(user.id, { limit: 100 });
   if (files?.length) await admin.storage.from("avatars").remove(files.map((f) => `${user.id}/${f.name}`));
 
@@ -77,6 +78,32 @@ export async function deleteAccount(formData: FormData) {
   }
   await supabase.auth.signOut();
   redirect("/?deleted=1");
+}
+
+/**
+ * Keeps a minimal record (number, email, name, dates, reports) for 180 days after an account is
+ * deleted, as India's IT Rules ask. Never blocks the deletion: a failure is logged instead.
+ */
+async function keepDeletionRecord(admin: ReturnType<typeof createServiceClient>, userId: string, email?: string) {
+  try {
+    const [{ data: profile }, { data: phoneLogin }, { data: login }, { count: reports }] = await Promise.all([
+      admin.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
+      admin.from("phone_logins").select("phone").eq("user_id", userId).maybeSingle(),
+      admin.auth.admin.getUserById(userId),
+      admin.from("reports").select("id", { count: "exact", head: true }).eq("reported_id", userId),
+    ]);
+    const { error } = await admin.from("deleted_accounts").insert({
+      user_id: userId,
+      phone: phoneLogin?.phone ?? null,
+      email: email ?? null,
+      full_name: profile?.full_name ?? null,
+      signed_up_at: login.user?.created_at ?? null,
+      reports_against: reports ?? 0,
+    });
+    if (error) await logError("[profile] couldn't keep the deletion record:", error.message);
+  } catch (e) {
+    await logError("[profile] couldn't keep the deletion record:", e instanceof Error ? e.message : String(e));
+  }
 }
 
 /**

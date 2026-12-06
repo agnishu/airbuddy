@@ -46,6 +46,7 @@ export type NewTrip = {
   seats: number;
   bags: number;
   sameGenderOnly: boolean;
+  verifiedOnly?: boolean;
 };
 
 const HOUR = 3_600_000;
@@ -137,6 +138,8 @@ export async function createTrip(input: NewTrip): Promise<{ error: string }> {
       seats: Math.min(3, Math.max(1, Math.round(input.seats))),
       bags: Math.min(4, Math.max(0, Math.round(input.bags))),
       same_gender_only: input.sameGenderOnly,
+      // Only sent when ticked, so trips still save if the database update hasn't been run yet.
+      ...(input.verifiedOnly === true ? { verified_only: true } : {}),
     })
     .select("id")
     .single();

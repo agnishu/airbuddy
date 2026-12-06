@@ -49,7 +49,7 @@ export function attentionItems(input: {
   errors: ErrorRow[];
   newProblems: number;
   newIdeas: number;
-  safetyReports7d: number;
+  reportsToReview: number;
   smsToday: number;
   smsLimit: number;
   flightsMonth: number;
@@ -81,8 +81,8 @@ export function attentionItems(input: {
   const crashes = input.errors.filter((e) => (e.source === "crash" || e.source === "browser") && new Date(e.created_at).getTime() > dayAgo).length;
   if (crashes) items.push({ level: "error", text: `${crashes} crash${crashes === 1 ? "" : "es"} in the last 24 hours`, href: "#errors" });
 
-  if (input.safetyReports7d)
-    items.push({ level: "error", text: `${input.safetyReports7d} safety report${input.safetyReports7d === 1 ? "" : "s"} about riders this week`, href: "#safety" });
+  if (input.reportsToReview)
+    items.push({ level: "error", text: `${input.reportsToReview} safety report${input.reportsToReview === 1 ? "" : "s"} to review`, href: "#safety" });
 
   for (const job of input.jobs) {
     const maxAgeHours = job.job === "flight-check" ? 1 : 26;

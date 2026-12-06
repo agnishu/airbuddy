@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addTripToAirport, expect, openNewTrip, test } from "./helpers";
+import { addTripToAirport, chooseAddress, expect, openNewTrip, test, tickSafetyNote, tomorrow } from "./helpers";
 
 /**
  * Current Chrome on Android returns a Promise from scrollIntoView. A chat effect written without braces
@@ -140,4 +140,28 @@ test("same-gender matching is on by default for women and hides riders of anothe
   await expect(irfan.page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
   await hema.page.reload();
   await expect(hema.page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
+});
+
+test("a rider who asks for verified riders only sees riders whose boarding pass is verified", async ({ rider }) => {
+  const asha = await rider({ name: "Asha Rao", gender: "Woman" });
+  const bela = await rider({ name: "Bela Shah", gender: "Woman" });
+  await addTripToAirport(bela.page, { search: "Sony World", suggestion: "Sony World Junction" });
+
+  // Asha's form says gender isn't checked, and offers the verified-only filter.
+  await openNewTrip(asha.page);
+  await expect(asha.page.getByText(/we can.t check it, so also look at their photo and\s+boarding pass badge/)).toBeVisible();
+  await asha.page.getByLabel("Departure date").fill(tomorrow());
+  await asha.page.getByLabel("Flight number").fill("6E 2131");
+  await expect(asha.page.getByRole("group", { name: "Your flight" }).getByText("Departs")).toBeVisible();
+  await chooseAddress(asha.page, "80 Feet", "80 Feet Road");
+  await asha.page.getByLabel(/Only riders with a verified boarding pass/).check();
+  await asha.page.getByRole("button", { name: "Find ride buddies" }).click();
+  await tickSafetyNote(asha.page);
+  await expect(asha.page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+
+  // Bela hasn't verified her pass, so Asha doesn't see her, though Bela still sees Asha.
+  await expect(asha.page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
+  await bela.page.reload();
+  await expect(bela.page.getByRole("heading", { name: "1 match" })).toBeVisible();
+  expect(asha.errors).toEqual([]);
 });

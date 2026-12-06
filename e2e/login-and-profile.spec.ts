@@ -1,5 +1,5 @@
 import { OTP_CODE } from "./fixtures";
-import { addTripToAirport, deleteGoogleRider, expect, logIn, newGoogleSession, newPhone, newPhoneSession, ready, setUpProfile, test } from "./helpers";
+import { addTripToAirport, admin, deleteGoogleRider, expect, logIn, newGoogleSession, newPhone, newPhoneSession, ready, setUpProfile, test } from "./helpers";
 
 test.describe("Landing page and sign-up", () => {
   test("a new visitor on a phone is offered the Home Screen first, then reaches login", async ({ browser }) => {
@@ -176,6 +176,9 @@ test.describe("Profile", () => {
     await page.getByLabel("Yes, delete my account and everything in it.").check();
     await page.getByRole("button", { name: "Delete my account" }).click();
     await expect(page.getByText("Your account and all its data have been deleted.")).toBeVisible();
+    // A minimal record stays for 180 days, as India's IT Rules ask.
+    const { data: kept } = await admin().from("deleted_accounts").select("phone, full_name").eq("phone", phone);
+    expect(kept).toEqual([{ phone, full_name: "Farah Khan" }]);
     // Logging in again with the same number starts from scratch.
     await logIn(page, phone);
     await expect(page.getByRole("heading", { name: "Set up your profile" })).toBeVisible();

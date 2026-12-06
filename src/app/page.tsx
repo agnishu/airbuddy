@@ -71,6 +71,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         ·{" "}
         <Link href="/terms" className="underline">
           Terms
+        </Link>{" "}
+        ·{" "}
+        <Link href="/contact" className="underline">
+          Contact
         </Link>
       </p>
     </main>

@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 
-const publicPaths = ["/", "/login", "/auth/callback", "/privacy", "/terms"];
+const publicPaths = ["/", "/login", "/auth/callback", "/privacy", "/terms", "/contact"];
 
 // Refreshes the Supabase session cookie on every request and keeps
 // signed-out visitors on public pages.

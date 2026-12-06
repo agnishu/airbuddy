@@ -33,8 +33,8 @@ test("signed-out visitors are sent to login", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("privacy, terms and the app manifest are served", async ({ page, request }) => {
-  for (const path of ["/privacy", "/terms"]) {
+test("privacy, terms, contact and the app manifest are served", async ({ page, request }) => {
+  for (const path of ["/privacy", "/terms", "/contact"]) {
     expect((await page.goto(path))?.status()).toBe(200);
   }
   expect((await request.get("/manifest.webmanifest")).ok()).toBe(true);
