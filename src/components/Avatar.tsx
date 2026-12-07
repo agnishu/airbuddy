@@ -24,3 +24,8 @@ export function Avatar({ src, name, size = "md" }: { src: string | null; name?: 
 export function NoPhotoTag() {
   return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">No photo yet</span>;
 }
+
+/** Small grey tag next to a rider's name when they haven't verified their boarding pass for this trip. */
+export function PassNotVerifiedTag() {
+  return <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Pass not verified</span>;
+}
