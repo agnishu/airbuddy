@@ -30,6 +30,7 @@ export function sumStats(rows: StatRow[], now = new Date()) {
 /** Which service each error source belongs to, and the setting to look at when its key fails. */
 export const SERVICES: Record<string, { name: string; setting?: string }> = {
   verifynow: { name: "SMS login (VerifyNow)", setting: "VERIFYNOW_CUSTOMER_ID / VERIFYNOW_PASSWORD" },
+  twofactor: { name: "SMS login (2Factor)", setting: "TWOFACTOR_API_KEY and your 2Factor balance" },
   login: { name: "Login" },
   flights: { name: "Flight lookup (AeroDataBox)", setting: "RAPIDAPI_KEY" },
   "flight-check": { name: "Flight delay re-check" },

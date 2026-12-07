@@ -80,18 +80,25 @@ export async function logIn(page: Page, phone: string) {
   await page.getByLabel("Code").fill(OTP_CODE);
 }
 
-/** Adds the photo, name, gender and consent that every new rider has to give. */
-export async function setUpProfile(page: Page, { name, gender }: { name: string; gender: "Woman" | "Man" | "Non-binary or other" }) {
+/** Adds the name, gender and consent that every new rider has to give, and (unless `photo` is false) a photo. */
+export async function setUpProfile(
+  page: Page,
+  { name, gender, photo = true }: { name: string; gender: "Woman" | "Man" | "Non-binary or other"; photo?: boolean },
+) {
   await expect(page).toHaveURL(/\/profile/);
-  const input = page.locator("label", { hasText: "Choose a photo" }).locator("input[type=file]");
   await ready(page, "input[type=file]");
-  await input.setInputFiles("e2e/files/photo.png");
-  await expect(page.getByText("Tap the photo to change it")).toBeVisible({ timeout: 20_000 });
+  if (photo) await addPhoto(page);
   await page.getByLabel("Name").fill(name);
   await page.getByLabel(gender, { exact: true }).check();
   await page.getByLabel(/I.m 18 or older/).check();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/trips$/);
+}
+
+/** Picks e2e/files/photo.png in the first "Choose a photo" button on the page and waits for the upload. */
+export async function addPhoto(page: Page) {
+  await page.locator("label", { hasText: "Choose a photo" }).locator("input[type=file]").setInputFiles("e2e/files/photo.png");
+  await expect(page.getByText("Tap the photo to change it")).toBeVisible({ timeout: 20_000 });
 }
 
 export type Rider = { page: Page; phone: string; name: string; errors: string[] };
@@ -100,6 +107,8 @@ type NewRider = {
   name: string;
   gender?: "Woman" | "Man" | "Non-binary or other";
   showPrompts?: boolean;
+  /** Add a profile photo at sign-up (the default). False skips it, as riders now may. */
+  photo?: boolean;
   /** A fixed number, such as the admin's (ADMIN_PHONE); otherwise a random one. */
   phone?: string;
 };
@@ -112,12 +121,12 @@ export const test = base.extend<{ rider: (opts: NewRider) => Promise<Rider> }>({
   rider: async ({ browser }, use) => {
     const phones: string[] = [];
     const contexts: { close: () => Promise<void> }[] = [];
-    await use(async ({ name, gender = "Man", showPrompts = false, phone = newPhone() }) => {
+    await use(async ({ name, gender = "Man", showPrompts = false, photo = true, phone = newPhone() }) => {
       phones.push(phone);
       const { context, page, errors } = await newPhoneSession(browser, { showPrompts });
       contexts.push(context);
       await logIn(page, phone);
-      await setUpProfile(page, { name, gender });
+      await setUpProfile(page, { name, gender, photo });
       return { page, phone, name, errors };
     });
     for (const c of contexts) await c.close();

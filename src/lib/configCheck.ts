@@ -1,3 +1,4 @@
+import { DEFAULT_OTP_PROVIDER, isProviderConfigured, OTP_PROVIDERS, type OtpProvider } from "./otpProvider.ts";
 import { parseTestNumbers } from "./phone.ts";
 
 export type CheckStatus = "error" | "warn" | "ok";
@@ -25,7 +26,7 @@ const PHONE_EMAIL_DOMAIN = "phone.airbuddy.app";
  * Checks the app's settings (Vercel environment variables) for anything missing, left on a test
  * value, or out of step. Only names and safe values (limits, public addresses) are ever shown.
  */
-export function checkConfig(env: Env): ConfigCheck[] {
+export function checkConfig(env: Env, { otpProvider = DEFAULT_OTP_PROVIDER }: { otpProvider?: OtpProvider } = {}): ConfigCheck[] {
   const checks: ConfigCheck[] = [];
   const add = (area: string, setting: string, status: CheckStatus, note: string) => checks.push({ area, setting, status, note });
 
@@ -37,9 +38,14 @@ export function checkConfig(env: Env): ConfigCheck[] {
   else add("Database", "Supabase keys", "ok", "Set.");
 
   // Login
-  if (!has(env, "VERIFYNOW_CUSTOMER_ID") || !has(env, "VERIFYNOW_PASSWORD"))
-    add("Login", "VERIFYNOW_CUSTOMER_ID, VERIFYNOW_PASSWORD", "error", "Missing. Login codes can't be sent by SMS.");
-  else add("Login", "VerifyNow SMS", "ok", "Set.");
+  // Both SMS services: the one picked under "Login codes" must be set up; the other is only a fallback.
+  for (const provider of ["verifynow", "twofactor"] as const) {
+    const { name, settings } = OTP_PROVIDERS[provider];
+    const inUse = provider === otpProvider;
+    if (isProviderConfigured(provider, env)) add("Login", `${name} SMS`, "ok", inUse ? "Set, and sending login codes now." : "Set. Not in use; you can switch to it under Login codes.");
+    else if (inUse) add("Login", settings.join(", "), "error", `Missing, but ${name} is picked under Login codes, so login codes can't be sent by SMS.`);
+    else add("Login", settings.join(", "), "ok", `Not set. Only needed to switch login codes to ${name}.`);
+  }
 
   const testNumbers = parseTestNumbers(env.OTP_TEST_NUMBERS).size;
   if (testNumbers > 0)

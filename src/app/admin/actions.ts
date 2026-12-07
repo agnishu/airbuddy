@@ -1,8 +1,10 @@
 "use server";
 
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isAdmin } from "@/lib/adminAccess";
+import { isProviderConfigured, parseOtpProvider } from "@/lib/otpProvider";
+import { saveOtpProvider } from "@/lib/otpSettings";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
 
 export async function setFeedbackStatus(formData: FormData) {
@@ -32,4 +34,16 @@ export async function reviewReports(formData: FormData) {
     .eq("reported_id", riderId)
     .eq("status", "new");
   revalidatePath("/admin");
+}
+
+/** Picks the SMS service that sends login codes. Takes effect on the next code; no redeploy needed. */
+export async function setOtpProvider(formData: FormData) {
+  const { user } = await requireUser();
+  if (!(await isAdmin(user))) notFound();
+  const provider = parseOtpProvider(formData.get("provider"));
+  // A service without its keys would stop every SMS login, so it can't be picked.
+  if (!provider || !isProviderConfigured(provider, process.env)) redirect("/admin?otp=not-set#login-codes");
+  const saved = await saveOtpProvider(provider);
+  revalidatePath("/admin");
+  redirect(`/admin?otp=${saved ? "saved" : "failed"}#login-codes`);
 }

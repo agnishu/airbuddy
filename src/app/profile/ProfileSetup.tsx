@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { PhotoUpload } from "./PhotoUpload";
+import { PhotoWithNote } from "./PhotoWithNote";
 
 type Draft = { full_name: string; gender: string; terms: boolean };
-
-const PHOTO_MISSING = "Please add a photo so your match can recognise you.";
 
 /** Where the half-filled form is kept, per rider, for as long as the tab is open. */
 export function draftKey(userId: string) {
@@ -31,7 +29,7 @@ function writeDraft(userId: string, draft: Draft) {
 }
 
 /**
- * The sign-up profile form with its photo. What the rider types is kept in state and in sessionStorage, so it
+ * The sign-up profile form with its optional photo. What the rider types is kept in state and in sessionStorage, so it
  * survives taking the selfie (Android often reloads the page after the camera app), a "photo missing" round trip,
  * and filling things in in any order.
  */
@@ -56,10 +54,8 @@ export function ProfileSetup({
   action: (formData: FormData) => void | Promise<void>;
   children?: ReactNode;
 }) {
-  const [photoUrl, setPhotoUrl] = useState(initialPhotoUrl);
   const [draft, setDraft] = useState<Draft>({ full_name: initialName, gender: "", terms: false });
   const [restored, setRestored] = useState(false);
-  const [photoMissing, setPhotoMissing] = useState(false);
 
   // Bring back what was typed before a reload. Done after mount so the server and browser render the same HTML.
   useEffect(() => {
@@ -84,31 +80,16 @@ export function ProfileSetup({
 
   return (
     <>
-      <PhotoUpload
-        userId={userId}
-        initialUrl={initialPhotoUrl}
-        onUploaded={(url) => {
-          setPhotoUrl(url);
-          setPhotoMissing(false);
-        }}
-      />
+      <section className="space-y-2">
+        <p className="label">
+          Photo <span className="font-normal text-slate-500">(optional, you can add it later)</span>
+        </p>
+        <PhotoWithNote userId={userId} initialUrl={initialPhotoUrl} />
+      </section>
 
       {children}
 
-      {photoMissing && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{PHOTO_MISSING}</p>}
-
-      <form
-        action={action}
-        className="space-y-5"
-        onSubmit={(e) => {
-          // No photo yet: say so here instead of a trip to the server.
-          if (!photoUrl) {
-            e.preventDefault();
-            setPhotoMissing(true);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }
-        }}
-      >
+      <form action={action} className="space-y-5">
         <input type="hidden" name="next" value={next} />
         <div>
           <label className="label" htmlFor="full_name">
