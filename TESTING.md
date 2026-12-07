@@ -60,6 +60,11 @@ the screen looks fine.
 - A screenshot of the rider's own pass gives the trip "Boarding pass verified"
 - Someone else's pass, or a pass for another day, is refused with the reason
 
+**Flight changes** (`e2e/flight-changes.spec.ts`)
+- A 50-minute delay shows "Delayed 50 min" on Your trips and the trip page, and offers a later leave time that the rider can take
+- The ride buddy sees the delay on their trip and in the chat
+- A cancelled flight closes the chat for both riders; the buddy reinstates it and the chat opens again
+
 **Feedback and admin dashboard** (`e2e/admin.spec.ts`)
 - A rider sends a problem report from Your trips; it shows on the admin dashboard with first name, page and phone type
 - Riders get no dashboard link and "page not found" at /admin; marking a report done moves it out of the new list
@@ -93,7 +98,7 @@ These need a real device, a real account or a later PR. Add tests when the work 
 - Google sign-in, the Cloudflare widget, real push delivery, and the camera scanner (uploads are tested)
 - Live chat updates without a reload (tests reload to stay reliable)
 - Cancel a trip or a confirmed ride, block and report
-- Flight delay re-check (being built now; its PR should add tests)
+- The flight re-check job calling the real flight service (tests apply its results directly; the database rules are in `supabase/tests/flight_check_test.sql` and `flight_changes_test.sql`)
 
 ## Growing the tests with every PR
 

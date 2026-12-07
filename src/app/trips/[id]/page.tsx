@@ -10,7 +10,9 @@ import { needsBiggerCar } from "@/lib/party";
 import { BiggerCarNote, PartyIcons } from "@/components/Party";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
-import { cancelTrip, requestMatch, respondToRequest } from "../actions";
+import { cancelTrip, reinstateMatch, requestMatch, respondToRequest, takeSuggestedTime } from "../actions";
+import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
+import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/FlightChange";
 import { Avatar, NoPhotoTag, PassNotVerifiedTag } from "@/components/Avatar";
 import { AddPhoto } from "./AddPhoto";
 import { BoardingPass, VerifiedBadge } from "./BoardingPass";
@@ -47,7 +49,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   if (!trip) notFound();
   const toAirport = trip.direction === "to_airport";
 
-  const [{ data: matchRows }, { data: requestRows }, { data: me }] = await Promise.all([
+  const [{ data: matchRows }, { data: requestRows }, { data: me }, { data: changesData }] = await Promise.all([
     trip.status === "open" ? supabase.rpc("find_matches", { p_trip_id: id }) : Promise.resolve({ data: [] }),
     supabase
       .from("match_requests")
@@ -55,7 +57,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
       .or(`from_trip_id.eq.${id},to_trip_id.eq.${id}`)
       .order("created_at", { ascending: false }),
     supabase.from("profiles").select("photo_url").eq("id", user.id).single<{ photo_url: string | null }>(),
+    // Missing until the 2026-12-07 flight changes SQL is run; then nothing about changes is shown.
+    supabase.rpc("flight_changes", { p_trip: id }),
   ]);
+  const changes = (changesData ?? null) as FlightChanges | null;
+  const myBadge = changes ? flightBadge(changes) : null;
+  const buddyNotes = partnersToMention(changes);
   // The photo is optional at sign-up, so riders without one are asked for it here, with the boarding pass.
   const needsPhoto = !me?.photo_url && trip.status !== "cancelled";
   const matches = (matchRows ?? []) as Match[];
@@ -81,9 +88,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
       <Header title={`${toAirport ? "To" : "From"} ${airportLabel(trip.airport_iata)}`} back="/trips" />
       <main className="flex-1 space-y-6 px-4 py-6">
         <section className="card text-sm">
-          <p className="font-semibold">
-            {trip.flight_number} · {trip.airport_iata}
-            {trip.terminal ? ` Terminal ${trip.terminal}` : ""}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+            <span>
+              {trip.flight_number} · {trip.airport_iata}
+              {trip.terminal ? ` Terminal ${trip.terminal}` : ""}
+            </span>
+            <FlightBadgeTag badge={myBadge} />
           </p>
           {/* The ride time is what riders plan around, so it comes first and biggest. */}
           <div className="mt-3 grid grid-cols-[1.25fr_1fr] gap-2">
@@ -95,8 +105,60 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
             />
             <BigTime iso={trip.flight_time} label={toAirport ? "Flight departs" : "Flight lands"} size="sm" className="rounded-xl bg-slate-50 p-3" />
           </div>
+          {changes?.scheduled_time && !changes.cancelled && myBadge && (
+            <p className="mt-2 text-xs text-slate-600">
+              Was due to {toAirport ? "depart" : "land"} at <LocalTime iso={changes.scheduled_time} withDate={false} />.
+            </p>
+          )}
           {!toAirport && <p className="mt-2 text-xs text-slate-500">Ready for pickup after bags. We update this if the flight is delayed.</p>}
         </section>
+
+        {changes?.cancelled && trip.status !== "cancelled" && (
+          <section className="space-y-2 rounded-xl bg-red-50 p-3 text-sm text-red-950 ring-1 ring-red-200">
+            <p className="font-semibold">Your flight looks cancelled</p>
+            <p>
+              We&apos;ve hidden this trip from new matches for now and cancelled any shared ride, telling the other rider. If
+              you&apos;re not flying, cancel the trip. If you are, reinstate your ride below. When the flight is back on, the trip shows in
+              matches again by itself.
+            </p>
+          </section>
+        )}
+
+        {changes?.suggested_ride_time && trip.status !== "cancelled" && (
+          <section className="space-y-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200">
+            <p className="font-semibold">
+              Your flight now departs at <LocalTime iso={changes.flight_time} withDate={false} />
+            </p>
+            <p>
+              Leave home at <strong><LocalTime iso={changes.suggested_ride_time} withDate={false} /></strong> instead of{" "}
+              <LocalTime iso={trip.ride_time} withDate={false} />? We&apos;ll tell anyone you&apos;re talking to.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <form action={takeSuggestedTime.bind(null, id, false)}>
+                <button className="btn-secondary w-full">Keep my time</button>
+              </form>
+              <form action={takeSuggestedTime.bind(null, id, true)}>
+                <button className="btn-primary w-full">Use new time</button>
+              </form>
+            </div>
+          </section>
+        )}
+
+        {(changes?.reinstatable ?? []).length > 0 && trip.status === "open" && (
+          <section className="space-y-2">
+            {changes!.reinstatable!.map((r) => (
+              <ReinstateCard key={r.request_id} r={r} action={reinstateMatch.bind(null, id, r.request_id)} />
+            ))}
+          </section>
+        )}
+
+        {buddyNotes.length > 0 && (
+          <section className="space-y-2">
+            {buddyNotes.map((p) => (
+              <PartnerFlightNote key={p.request_id} p={p} toAirport={toAirport} link />
+            ))}
+          </section>
+        )}
 
         {needsPhoto && (
           <a href="#your-photo" className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200">

@@ -8,6 +8,8 @@ import { TripStatus, type TripStatusKind } from "@/components/TripStatus";
 import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { requireUser } from "@/lib/supabase/server";
 import type { Trip } from "@/lib/types";
+import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
+import { FlightBadgeTag } from "@/components/FlightChange";
 
 /** Trips whose ride was more than 6 hours ago drop off the list. */
 function listCutoff() {
@@ -44,7 +46,7 @@ export default async function TripsPage() {
   const trips = (data ?? []) as Trip[];
   const openIds = trips.filter((t) => t.status === "open").map((t) => t.id);
   // Match counts and requests for the open trips, all at once.
-  const [matchCounts, { data: requestRows }] = await Promise.all([
+  const [matchCounts, { data: requestRows }, flightRows] = await Promise.all([
     Promise.all(openIds.map(async (id) => [id, (await supabase.rpc("find_matches", { p_trip_id: id })).data?.length ?? 0] as const)),
     trips.length
       ? supabase
@@ -52,8 +54,11 @@ export default async function TripsPage() {
           .select("from_trip_id, to_trip_id, from_user_id, status, expires_at")
           .or(trips.map((t) => `from_trip_id.eq.${t.id},to_trip_id.eq.${t.id}`).join(","))
       : Promise.resolve({ data: [] }),
+    // Flight changes for each trip and its buddies; empty until the 2026-12-07 flight changes SQL is run.
+    Promise.all(trips.map(async (t) => [t.id, (await supabase.rpc("flight_changes", { p_trip: t.id })).data as FlightChanges | null] as const)),
   ]);
   const counts = new Map(matchCounts);
+  const flightChanges = new Map(flightRows);
   const requests = (requestRows ?? []) as RequestRow[];
 
   return (
@@ -88,6 +93,9 @@ export default async function TripsPage() {
         )}
         {trips.map((t) => {
           const status = tripStatus(t, counts.get(t.id) ?? 0, requests, user.id);
+          const changes = flightChanges.get(t.id) ?? null;
+          const badge = changes ? flightBadge(changes) : null;
+          const buddyNote = partnersToMention(changes)[0];
           return (
             <Link
               key={t.id}
@@ -105,7 +113,16 @@ export default async function TripsPage() {
                   <p className="text-sm font-semibold">
                     {t.direction === "to_airport" ? `${t.area} → ${t.airport_iata}` : `${t.airport_iata} → ${t.area}`}
                   </p>
-                  <p className="mt-1 text-sm text-slate-600">{t.flight_number}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
+                    {t.flight_number}
+                    <FlightBadgeTag badge={badge} />
+                  </p>
+                  {changes?.suggested_ride_time && <p className="mt-1 text-xs font-semibold text-amber-800">New leave time suggested</p>}
+                  {buddyNote && (
+                    <p className="mt-1 text-xs font-semibold text-amber-800">
+                      {buddyNote.cancelled ? `${buddyNote.first_name}'s flight looks cancelled` : `${buddyNote.first_name}'s flight changed`}
+                    </p>
+                  )}
                 </div>
                 <span
                   aria-hidden

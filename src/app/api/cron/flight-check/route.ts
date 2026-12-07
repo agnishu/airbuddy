@@ -9,7 +9,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { logError } from "@/lib/errorLog";
 
 // Supabase pg_cron calls this every 15 minutes (see the flight_check_schedule migration).
-// Re-checks flights on upcoming trips and moves pickups or alerts riders when a flight changes.
+// Re-checks flights on upcoming trips: moves pickups, suggests new leave times and alerts riders when a flight changes.
 
 export const maxDuration = 60;
 
@@ -51,7 +51,7 @@ async function run(request: Request) {
     groups.set(key, [...(groups.get(key) ?? []), { trip, stage }]);
   }
 
-  const counts = { flights: 0, trips: 0, moved: 0, delayed: 0, cancelled: 0, skipped: 0 };
+  const counts = { flights: 0, trips: 0, moved: 0, suggested: 0, updated: 0, cancelled: 0, back_on: 0, skipped: 0 };
   for (const [key, due] of [...groups].slice(0, MAX_FLIGHTS_PER_RUN)) {
     const [number, date] = key.split("|");
     let flights;
@@ -84,11 +84,12 @@ async function run(request: Request) {
       }
       counts.trips++;
       const kind = String(outcome);
-      if (kind === "moved" || kind === "delayed" || kind === "cancelled") counts[kind]++;
+      if (kind === "moved" || kind === "suggested" || kind === "updated" || kind === "cancelled" || kind === "back_on") counts[kind]++;
     }
   }
 
-  if (counts.moved || counts.delayed || counts.cancelled) await deliverPending();
+  // Matches re-checked after a move can alert other riders too, so deliver after any change.
+  if (counts.moved || counts.suggested || counts.cancelled || counts.back_on) await deliverPending();
   return NextResponse.json(counts);
 }
 
