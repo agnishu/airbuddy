@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
+import { latestLocation } from "@/lib/locationMessage";
 import { requireUser } from "@/lib/supabase/server";
 import type { RequestStatus } from "@/lib/types";
 import { Booking } from "./Booking";
@@ -58,6 +59,10 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
     details.status === "confirmed"
       ? await supabase.rpc("booking_details", { p_request_id: id }).single<BookingDetails>()
       : { data: null };
+
+  const chatMessages = (messages ?? []) as Message[];
+  const partnerPin = latestLocation(chatMessages, (sender) => sender !== user.id);
+  const myPinSent = latestLocation(chatMessages, (sender) => sender === user.id) !== null;
 
   const rideTimePassed = hasPassed(booking?.plan?.time ?? details.my_ride_time);
   const shareDetails: ShareDetails = {
@@ -132,6 +137,8 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
                 }}
                 uberClientId={process.env.NEXT_PUBLIC_UBER_CLIENT_ID}
                 olaToken={process.env.NEXT_PUBLIC_OLA_XAPP_TOKEN}
+                partnerPin={partnerPin}
+                myPinSent={myPinSent}
               />
             )}
             {/* Ask once the cab is booked or the ride time has passed, after Airbuddy has helped. */}
@@ -145,7 +152,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
           <Chat
             requestId={id}
             userId={user.id}
-            initialMessages={(messages ?? []) as Message[]}
+            initialMessages={chatMessages}
             confirmed={details.status === "confirmed"}
             partnerName={details.partner_first_name}
             defaultTime={details.my_ride_time}

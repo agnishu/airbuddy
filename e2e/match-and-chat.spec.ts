@@ -83,6 +83,27 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   await asha.page.getByRole("button", { name: "I'll book it" }).click();
   await expect(asha.page.getByText("You're booking the cab")).toBeVisible();
   await expect(asha.page.getByRole("link", { name: "Book on Uber" })).toHaveAttribute("href", /^https:\/\/m\.uber\.com\/ul\/\?/);
+  // Before booking, Asha is reminded to add Bela's pickup as a stop in Uber.
+  await expect(asha.page.getByText("Before you book: add Bela's pickup as a stop")).toBeVisible();
+  await expect(asha.page.getByText(/Ask Bela to tap "Send my location"/)).toBeVisible();
+
+  // Bela sends her exact pickup spot from the booking card; it lands in the chat as a map pin.
+  await bela.page.context().grantPermissions(["geolocation"]);
+  await bela.page.context().setGeolocation({ latitude: 12.9372, longitude: 77.6268, accuracy: 20 });
+  await bela.page.reload();
+  await expect(bela.page.getByText("Asha is booking the cab")).toBeVisible();
+  await bela.page.getByRole("button", { name: "Send where I am now" }).click();
+  await expect(bela.page.getByText("You shared your location")).toBeVisible();
+  await expect(bela.page.getByText("You've sent a location in the chat.")).toBeVisible();
+
+  // Asha's reminder now shows Bela's pin, ready to copy into Uber or open in Maps.
+  await asha.page.reload();
+  const reminder = asha.page.locator("div.border-amber-300", { hasText: "Before you book" });
+  await expect(reminder.getByText("Bela's pickup", { exact: true })).toBeVisible();
+  await expect(reminder.getByText("Sony World Junction, Koramangala, Bengaluru")).toBeVisible();
+  await expect(reminder.getByRole("link", { name: "Open in Maps" })).toHaveAttribute("href", "https://maps.google.com/?q=12.93720,77.62680");
+  await expect(asha.page.getByText("Bela's location")).toBeVisible();
+
   await asha.page.getByLabel("Driver, car and number plate").fill("Ravi, white Dzire, KA 01 AB 1234");
   await asha.page.getByRole("button", { name: "Share with Bela" }).click();
   await expect(asha.page.getByText("You booked the cab")).toBeVisible();
