@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
-import { errorText } from "@/lib/errorText";
+import { errorText, spikeAlertBody } from "@/lib/errorText";
 import { supabaseSecretKey, supabaseUrl } from "@/lib/supabase/env";
 
 /**
@@ -14,8 +14,25 @@ export async function logError(...args: unknown[]) {
   if (!supabaseUrl || !key) return;
   try {
     const db = createClient(supabaseUrl, key, { auth: { persistSession: false } });
-    await db.from("app_errors").insert(errorText(args));
+    const entry = errorText(args);
+    await db.from("app_errors").insert(entry);
+    // Many errors in a short time usually means something is broken for everyone: tell the admins.
+    const { data: count } = await db.rpc("claim_error_alert");
+    if (typeof count === "number") await sendSpikeAlert(count, entry);
   } catch {
     // Nothing more to do; the console line above is the fallback.
   }
 }
+
+async function sendSpikeAlert(count: number, latest: { source: string; message: string }) {
+  // Loaded here because adminNotify and push log their own errors through this file.
+  const [{ alertAdmins }, { deliverPending }] = await Promise.all([import("@/lib/adminNotify"), import("@/lib/push")]);
+  await alertAdmins(
+    "Errors are piling up",
+    spikeAlertBody(count, latest),
+    "/admin#errors",
+    "error-spike",
+  );
+  await deliverPending();
+}
+
