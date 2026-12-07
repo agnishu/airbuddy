@@ -38,6 +38,7 @@ export const SERVICES: Record<string, { name: string; setting?: string }> = {
   push: { name: "Notifications", setting: "VAPID keys" },
   profile: { name: "Profile" },
   feedback: { name: "Feedback form" },
+  ekyc: { name: "DigiLocker ID check (eKYC Now)", setting: "EKYC_CUSTOMER_ID / EKYC_API_KEY and your eKYC Now balance" },
   crash: { name: "Server crash" },
   browser: { name: "Crash on a rider's phone" },
 };

@@ -16,6 +16,9 @@ import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/F
 import { Avatar, FlightNotCheckedTag, NoPhotoTag, PassNotVerifiedTag } from "@/components/Avatar";
 import { AddPhoto } from "./AddPhoto";
 import { BoardingPass, VerifiedBadge } from "./BoardingPass";
+import { IdVerifiedBadge, IdVerifyCard } from "@/components/IdVerify";
+import { ekycConfigured } from "@/lib/ekyc";
+import { startIdCheck } from "../../profile/verify-id/actions";
 
 type Request = {
   id: string;
@@ -49,6 +52,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   if (!trip) notFound();
   const toAirport = trip.direction === "to_airport";
 
+  // Fails quietly until the 2026-12-08 ID verification SQL is run.
+  const idCheckQuery = supabase.from("profiles").select("id_verified_at").eq("id", user.id).maybeSingle<{ id_verified_at: string | null }>();
   const [{ data: matchRows }, { data: requestRows }, { data: me }, { data: changesData }] = await Promise.all([
     trip.status === "open" ? supabase.rpc("find_matches", { p_trip_id: id }) : Promise.resolve({ data: [] }),
     supabase
@@ -60,6 +65,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     // Missing until the 2026-12-07 flight changes SQL is run; then nothing about changes is shown.
     supabase.rpc("flight_changes", { p_trip: id }),
   ]);
+  const { data: idCheck } = await idCheckQuery;
   const changes = (changesData ?? null) as FlightChanges | null;
   const myBadge = changes ? flightBadge(changes) : null;
   const buddyNotes = partnersToMention(changes);
@@ -203,6 +209,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                     <div className="min-w-0 flex-1 text-sm">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-semibold">{m?.first_name ?? "A rider"}</span>
+                        {m?.id_verified && <IdVerifiedBadge small />}
                         {m && (m.boarding_pass_verified ? <VerifiedBadge small /> : <PassNotVerifiedTag />)}
                         {m && !m.photo_url && <NoPhotoTag />}
                         {m?.flight_checked === false && <FlightNotCheckedTag />}
@@ -274,6 +281,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                     <div className="min-w-0 flex-1 text-sm">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-semibold">{m.first_name}</span>
+                        {m.id_verified && <IdVerifiedBadge small />}
                         {m.boarding_pass_verified ? <VerifiedBadge small /> : <PassNotVerifiedTag />}
                         {!m.photo_url && <NoPhotoTag />}
                         {m.flight_checked === false && <FlightNotCheckedTag />}
@@ -309,6 +317,11 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
         {needsPhoto && <AddPhoto userId={user.id} />}
 
         {trip.status !== "cancelled" && <BoardingPass tripId={trip.id} verified={!!trip.boarding_pass_verified_at} />}
+
+        {/* Optional and once per profile, offered after the trip is added. Hidden until the ID SQL is run and keys are set. */}
+        {trip.status !== "cancelled" && idCheck && !idCheck.id_verified_at && ekycConfigured() && (
+          <IdVerifyCard action={startIdCheck} back={`/trips/${trip.id}`} compact />
+        )}
 
         {trip.status === "open" && (
           <ConfirmAction

@@ -25,8 +25,8 @@ export default function TermsPage() {
       <h2>Your safety is your decision</h2>
       <p>
         Airbuddy introduces you to other travellers, who are strangers to you. We check mobile numbers and, when riders add them,
-        boarding passes, but we can&apos;t verify who someone really is or promise how they will behave. Gender is chosen by each rider and
-        is not checked. You alone decide whether to share a ride, and you can back out at any time, even at pickup, without giving a
+        boarding passes and IDs (through DigiLocker, if a rider chooses to), but we can&apos;t promise how anyone will behave. Gender is
+        checked only for riders with the ID verified badge; for everyone else it is chosen by the rider and not checked. You alone decide whether to share a ride, and you can back out at any time, even at pickup, without giving a
         reason.
       </p>
       <p>

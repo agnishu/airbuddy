@@ -46,6 +46,11 @@ the screen looks fine.
 - A trip from the airport uses the landing time
 - Missing details get a clear message instead of a half-saved trip
 
+**DigiLocker ID check** (`e2e/id-verification.spec.ts`)
+- Optional on Profile and offered on the trip page after a trip is added; DigiLocker (stand-in) sends the rider back,
+  the name and gender from the ID replace the profile's, and it's never offered again
+- Other riders see "ID verified" on the match card; only the date is kept
+
 **Matching, chat and the ride** (`e2e/match-and-chat.spec.ts`)
 - Two riders 300 m apart on the same flight match; the card shows area, distance, timing and party, never a surname
 - Ask to share → the other rider sees "Someone wants to share" → Accept and chat

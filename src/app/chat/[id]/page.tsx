@@ -11,6 +11,7 @@ import { Chat, type Message, type Plan } from "./Chat";
 import { blockRider, cancelRide, reportRider } from "./actions";
 import { Donation } from "./Donation";
 import { VerifiedBadge } from "../../trips/[id]/BoardingPass";
+import { IdVerifiedBadge } from "@/components/IdVerify";
 import { SafetyMenu } from "./SafetyMenu";
 import { ShareTrip, type ShareDetails } from "./ShareTrip";
 import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/FlightChange";
@@ -28,6 +29,7 @@ type Details = {
   my_ride_time: string;
   /** Missing until the 2026-12-07 chat SQL is run; then nothing is shown. */
   partner_pass_verified?: boolean | null;
+  partner_id_verified?: boolean | null;
 };
 
 type BookingDetails = {
@@ -121,14 +123,11 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
               {details.partner_first_name} from {details.partner_area}
               {details.direction === "to_airport" ? ` · going to ${details.airport_iata}` : ` · coming from ${details.airport_iata}`}
             </p>
-            {details.partner_pass_verified === true && (
-              <p className="mt-1">
-                <VerifiedBadge small />
-              </p>
-            )}
-            {details.partner_pass_verified === false && (
-              <p className="mt-1">
-                <PassNotVerifiedTag />
+            {(details.partner_id_verified || details.partner_pass_verified != null) && (
+              <p className="mt-1 flex flex-wrap gap-1">
+                {details.partner_id_verified && <IdVerifiedBadge small />}
+                {details.partner_pass_verified === true && <VerifiedBadge small />}
+                {details.partner_pass_verified === false && <PassNotVerifiedTag />}
               </p>
             )}
           </div>

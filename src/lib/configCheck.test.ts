@@ -75,3 +75,8 @@ test("only the SMS service picked for login codes must be set up", () => {
   assert.deepEqual(checkConfig(twoFactorOnly, { otpProvider: "twofactor" }).filter((c) => c.status !== "ok"), []);
   assert.ok(!JSON.stringify(checkConfig(twoFactorOnly, { otpProvider: "twofactor" })).includes("2f-secret"));
 });
+
+test("DigiLocker ID check needs both settings or neither", () => {
+  assert.equal(problems({ ...ready, EKYC_CUSTOMER_ID: "x" })[0].setting, "EKYC_API_KEY");
+  assert.equal(problems({ ...ready, EKYC_CUSTOMER_ID: "x", EKYC_API_KEY: "y" }).length, 0);
+});

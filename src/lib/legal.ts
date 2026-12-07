@@ -1,5 +1,5 @@
 /** When the Terms and Privacy pages last changed in substance. Update with the pages. */
-export const LEGAL_UPDATED = "6 December 2026";
+export const LEGAL_UPDATED = "8 December 2026";
 
 /**
  * Who riders contact. NEXT_PUBLIC_SUPPORT_EMAIL is the address for help, privacy requests and
