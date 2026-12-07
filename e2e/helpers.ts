@@ -83,7 +83,7 @@ export async function logIn(page: Page, phone: string) {
 /** Adds the name, gender and consent that every new rider has to give, and (unless `photo` is false) a photo. */
 export async function setUpProfile(
   page: Page,
-  { name, gender, photo = true }: { name: string; gender: "Woman" | "Man" | "Non-binary or other" | "Prefer not to say"; photo?: boolean },
+  { name, gender, photo = true }: { name: string; gender: "Woman" | "Man" | "Non-binary or other"; photo?: boolean },
 ) {
   await expect(page).toHaveURL(/\/profile/);
   await ready(page, "input[type=file]");
@@ -105,7 +105,7 @@ export type Rider = { page: Page; phone: string; name: string; errors: string[] 
 
 type NewRider = {
   name: string;
-  gender?: "Woman" | "Man" | "Non-binary or other" | "Prefer not to say";
+  gender?: "Woman" | "Man" | "Non-binary or other";
   showPrompts?: boolean;
   /** Add a profile photo at sign-up (the default). False skips it, as riders now may. */
   photo?: boolean;

@@ -7,7 +7,7 @@ import { createServiceClient, requireUser } from "@/lib/supabase/server";
 import { logError } from "@/lib/errorLog";
 import { redeemPhoneCode } from "@/lib/phoneCode";
 
-const GENDERS = ["female", "male", "other", "undisclosed"];
+const GENDERS = ["female", "male", "other"];
 
 function safeNext(next: string) {
   return next.startsWith("/") && !next.startsWith("//") ? next : "/trips";

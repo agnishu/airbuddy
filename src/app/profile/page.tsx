@@ -17,7 +17,6 @@ const genders = [
   { value: "female", label: "Woman" },
   { value: "male", label: "Man" },
   { value: "other", label: "Non-binary or other" },
-  { value: "undisclosed", label: "Prefer not to say" },
 ];
 
 const errors: Record<string, string> = {
@@ -104,12 +103,20 @@ export default async function ProfilePage({
         profileLink={false}
       />
       <main className="flex-1 space-y-6 px-4 py-6">
-        {!complete && (
-          <p className="text-sm text-slate-600">
-            One quick step before you find a ride buddy. Your first name and
-            photo help the other rider spot you at the pickup point.
-          </p>
-        )}
+        {!complete &&
+          (profile?.terms_accepted_at && !profile?.gender ? (
+            <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+              We&apos;ve removed &quot;Prefer not to say&quot;, because riders
+              who chose it couldn&apos;t be matched with anyone using
+              same-gender rides. Please choose your gender to keep finding
+              ride buddies. It&apos;s never shown to other riders.
+            </p>
+          ) : (
+            <p className="text-sm text-slate-600">
+              One quick step before you find a ride buddy. Your first name and
+              photo help the other rider spot you at the pickup point.
+            </p>
+          ))}
 
         {complete ? (
           <>
