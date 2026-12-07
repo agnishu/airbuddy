@@ -449,8 +449,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
         <span>
           <span className="block font-medium">Only match me with riders of my gender</span>
           <span className="text-sm text-slate-500">
-            On by default for women. Each rider chooses their own gender and we can&apos;t check it, so also look at their photo and
-            boarding pass badge.
+            On by default for women. Gender is checked only for riders with the ID verified badge, so also look at their photo and
+            badges.
           </span>
         </span>
       </label>
@@ -458,9 +458,10 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
       <label className="card flex items-start gap-3">
         <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} className="mt-0.5 h-5 w-5 accent-sky-700" />
         <span>
-          <span className="block font-medium">Only riders with a verified boarding pass</span>
+          <span className="block font-medium">Only verified riders</span>
           <span className="text-sm text-slate-500">
-            Their pass matched their name and flight. Safer, but you may see fewer matches until more riders verify.
+            Riders who verified their ID with DigiLocker or whose boarding pass matched their name and flight. Safer, but you may see
+            fewer matches until more riders verify.
           </span>
         </span>
       </label>

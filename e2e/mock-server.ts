@@ -11,6 +11,9 @@ const PORT = Number(process.env.MOCK_PORT ?? 4010);
 // VerifyNow: which number each code was sent to.
 const sent = new Map<string, string>();
 let nextVerification = 1000;
+// eKYC Now DigiLocker: where to send each rider back, and which links the rider allowed.
+const digilocker = new Map<string, { back: string; allowed: boolean }>();
+let nextDigilocker = 5000;
 // 2Factor: the session ids handed out.
 const twoFactorSessions = new Set<string>();
 
@@ -70,6 +73,33 @@ const server = createServer(async (req, res) => {
   const [, host, ...rest] = url.pathname.split("/");
   const path = "/" + rest.join("/");
   const q = url.searchParams;
+
+  // --- DigiLocker's own consent page (the browser comes here): allow, then go back to the app ---
+  if (host === "digilocker") {
+    const link = digilocker.get(q.get("ref") ?? "");
+    if (!link) return json(res, 404, { message: "unknown link" });
+    link.allowed = true;
+    res.writeHead(302, { Location: link.back });
+    return res.end();
+  }
+
+  // --- Message Central eKYC Now (DigiLocker Aadhaar), wrapped like their PAN sample answer ---
+  if (host === "ekyc.messagecentral.com") {
+    if (req.headers["api_key"] !== "Bearer mock" || req.headers["customer_id"] !== "mock") return json(res, 401, { api_status: "FAILED", message: "Unauthorized" });
+    const wrap = (data: unknown) => json(res, 200, { api_status: "SUCCESS", api_data: { response_code: 200, api_data: data } });
+    if (path === "/ekycbusiness/api/v1/aadhaar/digilocker-url" && req.method === "POST") {
+      const body = await readBody(req);
+      const ref = String(nextDigilocker++);
+      digilocker.set(ref, { back: String(body.redirection_url), allowed: false });
+      return wrap({ reference_id: Number(ref), url: `http://127.0.0.1:${PORT}/digilocker/consent?ref=${ref}`, status: "PENDING" });
+    }
+    const link = digilocker.get(q.get("reference_id") ?? "");
+    if (path === "/ekycbusiness/api/v1/aadhaar/url-status") return link ? wrap({ status: link.allowed ? "AUTHENTICATED" : "PENDING" }) : json(res, 404, { message: "not found" });
+    if (path === "/ekycbusiness/api/v1/aadhaar/get-document") {
+      if (!link?.allowed) return json(res, 400, { message: "not authenticated" });
+      return wrap({ name: "RAVI KUMAR SHARMA", gender: "M", dob: "01-01-1990", uid: "xxxxxxxx1234", photo_link: "https://example.invalid/p.jpg" });
+    }
+  }
 
   // --- Message Central VerifyNow (SMS login codes) ---
   if (host === "cpaas.messagecentral.com") {

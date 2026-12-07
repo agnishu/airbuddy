@@ -10,6 +10,9 @@ import { createServiceClient, requireUser } from "@/lib/supabase/server";
 import { PhoneLogin } from "@/app/login/PhoneLogin";
 import { deleteAccount, saveProfile, signOut, verifyAddPhone } from "./actions";
 import { LinkGoogle } from "./LinkGoogle";
+import { IdVerifiedBadge, IdVerifyCard } from "@/components/IdVerify";
+import { ekycConfigured } from "@/lib/ekyc";
+import { startIdCheck } from "./verify-id/actions";
 import { PhotoWithNote } from "./PhotoWithNote";
 import { ProfileSetup } from "./ProfileSetup";
 
@@ -62,12 +65,15 @@ export default async function ProfilePage({
     .single();
   const complete = isProfileComplete(profile);
   // Ways to log in to this one account: a mobile number and/or Google.
-  const [{ data: phoneLogin }, { data: identities }] = complete
+  const [{ data: phoneLogin }, { data: identities }, { data: idCheck }] = complete
     ? await Promise.all([
         createServiceClient().from("phone_logins").select("phone").eq("user_id", user.id).maybeSingle(),
         supabase.auth.getUserIdentities(),
+        // Fails quietly (no badge, no card) until the 2026-12-08 ID verification SQL is run.
+        supabase.from("profiles").select("id_verified_at").eq("id", user.id).maybeSingle<{ id_verified_at: string | null }>(),
       ])
-    : [{ data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }];
+  const idVerified = Boolean(idCheck?.id_verified_at);
   // Accounts made with a phone number always log in with it, even before the number was stored separately.
   const metaPhone = typeof user.user_metadata?.phone === "string" ? user.user_metadata.phone : null;
   const phone = phoneLogin?.phone ?? metaPhone;
@@ -151,12 +157,25 @@ export default async function ProfilePage({
                   profile?.gender}
               </p>
             </div>
-            <p className="text-sm text-slate-500">
-              Your name is checked against your boarding pass and your gender is
-              used only for same-gender matching, so neither can be changed.
-              Other riders see only your first name. Contact us if something is
-              wrong.
-            </p>
+            {idVerified ? (
+              <p className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                <IdVerifiedBadge />
+                Your name and gender come from your ID (DigiLocker).
+              </p>
+            ) : (
+              <p className="text-sm text-slate-500">
+                Your name is checked against your boarding pass and your gender is
+                used only for same-gender matching, so neither can be changed.
+                Other riders see only your first name. Contact us if something is
+                wrong.
+              </p>
+            )}
+          </section>
+        ) : null}
+
+        {complete && idCheck && !idVerified && ekycConfigured() ? (
+          <section id="verify-id">
+            <IdVerifyCard action={startIdCheck} back="/profile" />
           </section>
         ) : null}
 

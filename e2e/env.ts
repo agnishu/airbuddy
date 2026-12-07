@@ -50,6 +50,9 @@ export const appEnv: Record<string, string> = {
   FLIGHT_LOOKUPS_PER_USER_PER_DAY: "1000",
   FLIGHT_LOOKUPS_PER_MONTH: "100000",
   GOOGLE_MAPS_API_KEY: "mock",
+  EKYC_CUSTOMER_ID: "mock",
+  EKYC_API_KEY: "mock",
+  EKYC_CHECKS_PER_MONTH: "100000",
   NEXT_PUBLIC_UPI_ID: "airbuddy-test@upi",
   // A public key only, so the "Turn on alerts" card shows. With no private key nothing is ever sent.
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: "BHltFwKQovPhkLtDzpK7DQu4H9r6YLQIIRqhY7OHeD3QR2FHxUAP0AzarMt9yhJ6FPgLncdgXX6sawcBS68RQU0",

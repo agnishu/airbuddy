@@ -41,6 +41,11 @@ export default function PrivacyPage() {
           trip, keep only whether it matched, and discard the rest. The image never leaves your phone.
         </li>
         <li>
+          <strong>Your ID, only if you choose to verify it</strong> through DigiLocker. With your consent on DigiLocker, our ID check
+          provider passes us the details on your Aadhaar. We use your name and gender from it, which replace the ones on your profile,
+          and keep only the date you were verified. We never store your Aadhaar number, date of birth, address, photo or the document.
+        </li>
+        <li>
           <strong>Alerts</strong>: your browser&apos;s notification address, if you turn alerts on.
         </li>
         <li>
@@ -53,7 +58,7 @@ export default function PrivacyPage() {
       <h2>What other riders see</h2>
       <p>
         Only your first name, photo, area, a rough distance (under 1 km, 1 to 2 km or 2 to 5 km, worked out from a rounded location),
-        how far apart your times are, your party size, and whether your boarding pass is verified. Never your address, surname, phone
+        how far apart your times are, your party size, and whether your boarding pass and ID are verified. Never your address, surname, phone
         number, email or gender.
       </p>
 
@@ -72,7 +77,7 @@ export default function PrivacyPage() {
       <h2>Who we share it with</h2>
       <p>
         Only the service providers that run Airbuddy for us, each limited to what it needs: Supabase (database, stored in Mumbai, India),
-        Vercel (website, run in Mumbai), Google (sign-in and address search), Message Central (sends login codes by SMS), Cloudflare
+        Vercel (website, run in Mumbai), Google (sign-in and address search), Message Central (sends login codes by SMS, and runs the optional DigiLocker ID check), Cloudflare
         (bot check on login) and our flight data provider. We share data with the police or a court only when the law requires it, for
         example to investigate a crime reported by a rider.
       </p>

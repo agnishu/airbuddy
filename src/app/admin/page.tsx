@@ -98,13 +98,15 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     db.from("phone_verifications").select("id", { count: "exact", head: true }).like("verification_id", "2factor:%").gte("created_at", new Date(now.getTime() - 86_400_000).toISOString()),
   ]);
   const otpNotice = typeof otp === "string" ? otp : undefined;
-  const [stats, riders, openTrips, confirmedTrips, sms, flights, feedbackNew, feedbackDone, errors, reports, reportCount, jobs, pausedRiders] = await Promise.all([
+  const [stats, riders, openTrips, confirmedTrips, sms, flights, idChecks, idVerified, feedbackNew, feedbackDone, errors, reports, reportCount, jobs, pausedRiders] = await Promise.all([
     db.from("daily_stats").select("day, metric, count").gte("day", new Date(now.getTime() - 31 * 86_400_000).toISOString().slice(0, 10)),
     db.from("profiles").select("id", { count: "exact", head: true }),
     db.from("trips").select("id", { count: "exact", head: true }).eq("status", "open").gte("ride_time", nowIso),
     db.from("trips").select("id", { count: "exact", head: true }).eq("status", "matched").gte("ride_time", nowIso),
     db.from("phone_verifications").select("id", { count: "exact", head: true }).gte("created_at", ago(24)),
     db.from("flight_lookups").select("id", { count: "exact", head: true }).gte("created_at", startOfMonthUtc()),
+    db.from("id_checks").select("id", { count: "exact", head: true }).gte("created_at", startOfMonthUtc()),
+    db.from("profiles").select("id", { count: "exact", head: true }).not("id_verified_at", "is", null),
     db.from("feedback").select("id, kind, message, page, device, status, created_at, profiles(full_name)").eq("status", "new").order("created_at", { ascending: false }).limit(50),
     db.from("feedback").select("id, kind, message, page, device, status, created_at, profiles(full_name)").eq("status", "done").order("created_at", { ascending: false }).limit(10),
     db.from("app_errors").select("source, message, created_at").gte("created_at", ago(24 * 7)).order("created_at", { ascending: false }).limit(500),
@@ -285,6 +287,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
             used={flights.count ?? 0}
             limit={flightLimit}
             hint="Only lookups that reach AeroDataBox count; repeats come from the cache. Change with FLIGHT_LOOKUPS_PER_MONTH."
+          />
+          <Meter
+            label="DigiLocker ID checks started this month"
+            used={idChecks.count ?? 0}
+            limit={Number(process.env.EKYC_CHECKS_PER_MONTH) || 200}
+            hint={`${idVerified.count ?? 0} riders ID verified so far. Each check costs about ₹2.49 to ₹10 + GST. Change the cap with EKYC_CHECKS_PER_MONTH.`}
           />
         </Section>
 

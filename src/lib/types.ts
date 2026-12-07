@@ -33,6 +33,8 @@ export type Match = {
   bags: number;
   /** False when the flight was typed in by hand and not yet found by the flight service. Missing until the 2026-12-08 SQL is run. */
   flight_checked?: boolean;
+  /** True when the rider verified their ID through DigiLocker. Missing until the 2026-12-08 ID SQL is run. */
+  id_verified?: boolean;
 };
 
 export type RequestStatus = "pending" | "accepted" | "declined" | "expired" | "confirmed" | "cancelled";
