@@ -177,9 +177,9 @@ test("a rider who asks for verified riders only sees riders whose boarding pass 
   const bela = await rider({ name: "Bela Shah", gender: "Woman" });
   await addTripToAirport(bela.page, { search: "Sony World", suggestion: "Sony World Junction" });
 
-  // Asha's form says gender isn't checked, and offers the verified-only filter.
+  // Asha's form says gender is only checked for ID-verified riders, and offers the verified-only filter.
   await openNewTrip(asha.page);
-  await expect(asha.page.getByText(/we can.t check it, so also look at their photo and\s+boarding pass badge/)).toBeVisible();
+  await expect(asha.page.getByText(/Gender is checked only for riders with the ID verified badge, so also look at their photo and\s+badges/)).toBeVisible();
   await asha.page.getByLabel("Departure date").fill(tomorrow());
   await asha.page.getByLabel("Flight number").fill("6E 2131");
   await expect(asha.page.getByRole("group", { name: "Your flight" }).getByText("Departs")).toBeVisible();
