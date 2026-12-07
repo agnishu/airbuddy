@@ -21,7 +21,7 @@ export function contentSecurityPolicy(supabaseUrl: string | undefined, dev = fal
     `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com`,
     "style-src 'self' 'unsafe-inline'",
     // Rider photos come from Supabase storage or Google; selfies and scans are previewed from blob:/data:.
-    "img-src 'self' data: blob: https:",
+    `img-src 'self' data: blob: https:${supabase?.protocol === "http:" ? ` ${supabase.origin}` : ""}`,
     "font-src 'self' data:",
     `connect-src 'self' ${supabase ? `${supabase.origin} ${realtime}` : ""}`.trim(),
     "frame-src https://challenges.cloudflare.com",

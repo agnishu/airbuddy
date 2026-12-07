@@ -20,6 +20,8 @@ test("local test setup over plain http still works", () => {
   const local = contentSecurityPolicy("http://127.0.0.1:54321");
   assert.match(local, /connect-src 'self' http:\/\/127\.0\.0\.1:54321 ws:\/\/127\.0\.0\.1:54321/);
   assert.doesNotMatch(local, /upgrade-insecure-requests/);
+  // Rider photos come from the local Supabase storage over plain http.
+  assert.match(local, /img-src 'self' data: blob: https: http:\/\/127\.0\.0\.1:54321;/);
 });
 
 test("dev mode allows eval for hot reload", () => {
