@@ -184,7 +184,7 @@ test("a rider who asks for verified riders only sees riders whose boarding pass 
   await asha.page.getByLabel("Flight number").fill("6E 2131");
   await expect(asha.page.getByRole("group", { name: "Your flight" }).getByText("Departs")).toBeVisible();
   await chooseAddress(asha.page, "80 Feet", "80 Feet Road");
-  await asha.page.getByLabel(/Only riders with a verified boarding pass/).check();
+  await asha.page.getByLabel(/Only verified riders/).check();
   await asha.page.getByRole("button", { name: "Find ride buddies" }).click();
   await tickSafetyNote(asha.page);
   await expect(asha.page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
