@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LocalTime } from "@/components/LocalTime";
 import { friendlyError } from "@/lib/friendlyError";
+import { parseLocation } from "@/lib/locationMessage";
 import { flushNotifications } from "@/lib/notifyClient";
 import { createClient } from "@/lib/supabase/client";
+import { PinCard, sendMyLocation } from "./PinCard";
 
 export type Plan = {
   pickup: string;
@@ -64,6 +66,8 @@ export function Chat({
   const [time, setTime] = useState(() => toLocalInput(defaultTime));
   const [booker, setBooker] = useState<Plan["booker"]>("proposer");
   const [drops, setDrops] = useState("");
+  const [askLocation, setAskLocation] = useState(false);
+  const [locating, setLocating] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   // Read once on load; quick replies don't need to change while the chat is open.
   const [rideDay] = useState(() => new Date(defaultTime).getTime() - Date.now() < RIDE_DAY_MS);
@@ -79,6 +83,8 @@ export function Chat({
           const others = prev.filter((m) => m.id !== row.id);
           return [...others, row].sort((a, b) => a.created_at.localeCompare(b.created_at));
         });
+        // A new pin changes the "add a stop in Uber" reminder above the chat.
+        if (payload.eventType === "INSERT" && parseLocation(row.body ?? "")) router.refresh();
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "match_requests", filter: `id=eq.${requestId}` }, () =>
         router.refresh(),
@@ -107,6 +113,16 @@ export function Chat({
     if (error || !data) return setError("Message not sent. Try again.");
     flushNotifications();
     setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]));
+  }
+
+  async function shareLocation() {
+    setLocating(true);
+    setError(null);
+    const problem = await sendMyLocation(supabase, requestId, userId);
+    setLocating(false);
+    if (problem) return setError(problem);
+    setAskLocation(false);
+    router.refresh();
   }
 
   async function proposePlan(e: React.FormEvent) {
@@ -164,6 +180,19 @@ export function Chat({
                   </button>
                 )}
                 {m.plan_status === "proposed" && mine && <p className="text-slate-500">Waiting for {partnerName} to accept</p>}
+              </div>
+            );
+          }
+          const pin = m.kind === "text" ? parseLocation(m.body) : null;
+          if (pin) {
+            return (
+              <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+                <div className="w-[80%] max-w-xs">
+                  <PinCard pin={pin} label={mine ? "You shared your location" : `${partnerName}'s location`} />
+                </div>
+                <span className="mt-0.5 px-1 text-[11px] text-slate-400">
+                  <LocalTime iso={m.created_at} withDate={false} />
+                </span>
               </div>
             );
           }
@@ -234,7 +263,32 @@ export function Chat({
 
       {/* Quick replies and the message box stay together at the bottom of the screen. */}
       <div className="sticky bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
+        {askLocation && (
+          <div className="mx-4 mt-2 space-y-2 rounded-xl bg-sky-50 p-3 text-sm text-sky-950">
+            <p>
+              Send {partnerName} where you are right now? They&apos;ll get a map pin they can add as a stop in Uber.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setAskLocation(false)} className="btn-secondary py-1.5 text-sm">
+                Not now
+              </button>
+              <button type="button" onClick={shareLocation} disabled={locating} className="btn-primary py-1.5 text-sm">
+                {locating ? "Finding you…" : "Send location"}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="flex gap-2 overflow-x-auto px-4 pt-2">
+          <button
+            type="button"
+            onClick={() => setAskLocation(true)}
+            className="flex shrink-0 items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-3.5 py-2 text-sm font-medium text-sky-900 hover:bg-sky-100"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4 text-red-600" fill="currentColor" aria-hidden>
+              <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+            </svg>
+            Send my location
+          </button>
           {quickReplies.map((q) => (
             <button key={q} onClick={() => send(q)} className="shrink-0 rounded-full border border-slate-300 bg-white px-3.5 py-2 text-sm hover:bg-slate-50">
               {q}

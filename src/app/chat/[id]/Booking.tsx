@@ -5,7 +5,9 @@ import { useMemo, useState } from "react";
 import { olaLink, uberLink, type BookingTrip } from "@/lib/rideLinks";
 import { friendlyError } from "@/lib/friendlyError";
 import { flushNotifications } from "@/lib/notifyClient";
+import type { SharedLocation } from "@/lib/locationMessage";
 import { createClient } from "@/lib/supabase/client";
+import { PinCard, sendMyLocation } from "./PinCard";
 
 export type BookingState = {
   bookerId: string | null;
@@ -24,6 +26,8 @@ export function Booking({
   state,
   uberClientId,
   olaToken,
+  partnerPin,
+  myPinSent,
 }: {
   requestId: string;
   userId: string;
@@ -32,6 +36,10 @@ export function Booking({
   state: BookingState;
   uberClientId?: string;
   olaToken?: string;
+  /** The newest location the partner sent in the chat. */
+  partnerPin: SharedLocation | null;
+  /** Whether I've sent a location in the chat. */
+  myPinSent: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -41,6 +49,7 @@ export function Booking({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const iAmBooker = state.bookerId === userId;
   const booked = Boolean(state.link || state.driver);
@@ -59,6 +68,21 @@ export function Booking({
     flushNotifications();
     router.refresh();
     return true;
+  }
+
+  async function sendPin() {
+    setSending(true);
+    setError(null);
+    // Trips from the airport: my drop-off is my own trip address, not where I'm standing at the airport.
+    const problem = await sendMyLocation(
+      supabase,
+      requestId,
+      userId,
+      fromAirport ? { lat: trip.myLat, lng: trip.myLng, address: trip.myAddress } : undefined,
+    );
+    setSending(false);
+    if (problem) return setError(problem);
+    router.refresh();
   }
 
   async function copyDrops() {
@@ -106,9 +130,24 @@ export function Booking({
 
   if (!iAmBooker) {
     return (
-      <div className="card text-sm">
-        <p className="font-semibold">{partnerName} is booking the cab</p>
-        <p className="mt-1 text-slate-600">You&apos;ll see the driver and a link to track the ride here once it&apos;s booked.</p>
+      <div className="card space-y-3 text-sm">
+        <div>
+          <p className="font-semibold">{partnerName} is booking the cab</p>
+          <p className="mt-1 text-slate-600">You&apos;ll see the driver and a link to track the ride here once it&apos;s booked.</p>
+        </div>
+        <div className="rounded-xl bg-sky-50 p-3 text-sky-950">
+          <p className="font-medium">
+            {fromAirport
+              ? `Send ${partnerName} your exact drop-off so they can add it as a stop in Uber`
+              : `Send ${partnerName} your exact pickup spot so they can add it as a stop in Uber`}
+          </p>
+          {myPinSent && <p className="mt-1 text-xs">You&apos;ve sent a location in the chat. Send it again if you move.</p>}
+          <button type="button" onClick={sendPin} disabled={sending} className="btn-primary mt-2 w-full py-2 text-sm">
+            {sending ? "Sending…" : fromAirport ? "Send my drop-off address" : "Send where I am now"}
+          </button>
+          {fromAirport && <p className="mt-1 text-xs">Sends the address on your trip. Rather be dropped nearby? Type the spot in the chat.</p>}
+        </div>
+        {error && <p className="text-red-700">{error}</p>}
       </div>
     );
   }
@@ -117,6 +156,40 @@ export function Booking({
   return (
     <div className="card space-y-3 text-sm">
       <p className="font-semibold">You&apos;re booking the cab</p>
+      <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950">
+        <p className="font-semibold">
+          {fromAirport ? `Before you book: add ${partnerName}'s drop-off as a stop` : `Before you book: add ${partnerName}'s pickup as a stop`}
+        </p>
+        {partnerPin ? (
+          <div className="mt-2">
+            <PinCard pin={partnerPin} label={fromAirport ? `${partnerName}'s drop-off` : `${partnerName}'s pickup`} tone="amber" />
+          </div>
+        ) : fromAirport && state.drops ? (
+          <div className="mt-1 flex items-start gap-2">
+            <p className="flex-1">{state.drops}</p>
+            <button onClick={copyDrops} className="shrink-0 font-semibold underline">
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+        ) : (
+          <p className="mt-1">
+            {!fromAirport && state.pickup ? `Agreed pickup: ${state.pickup}. ` : ""}
+            Ask {partnerName} to tap &quot;Send my location&quot; in the chat below for the exact spot.
+          </p>
+        )}
+        <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-xs">
+          <li>{partnerPin || (fromAirport && state.drops) ? "Copy the address above." : `Get the exact spot from ${partnerName} in the chat.`}</li>
+          <li>Tap Book on Uber.</li>
+          <li>
+            In Uber, tap <span className="font-semibold">+</span> or &quot;Add stop&quot; next to the destination, paste the address, then confirm.
+          </li>
+        </ol>
+        <p className="mt-1 text-xs">
+          {fromAirport
+            ? "If their stop is further than yours, make it the destination instead."
+            : "Meeting at the same spot? No stop needed."}
+        </p>
+      </div>
       <div className={`grid gap-2 ${ola ? "grid-cols-2" : ""}`}>
         <a href={uberLink(trip, uberClientId)} target="_blank" rel="noopener noreferrer" className="btn w-full bg-black py-2.5 text-white">
           Book on Uber
@@ -138,22 +211,6 @@ export function Booking({
           </>
         )}
       </p>
-      {fromAirport && (
-        <div className="rounded-xl bg-amber-50 p-3 text-amber-900">
-          <p className="font-medium">Add {partnerName}&apos;s drop-off as a stop in Uber</p>
-          {state.drops ? (
-            <div className="mt-1 flex items-start gap-2">
-              <p className="flex-1">{state.drops}</p>
-              <button onClick={copyDrops} className="shrink-0 font-semibold underline">
-                {copied ? "Copied" : "Copy"}
-              </button>
-            </div>
-          ) : (
-            <p className="mt-1">Ask {partnerName} in the chat where to drop them.</p>
-          )}
-          <p className="mt-1 text-xs">In Uber, tap &quot;Add stop&quot; before you confirm. If their stop is further than yours, make it the destination instead.</p>
-        </div>
-      )}
 
       <form
         onSubmit={async (e) => {
