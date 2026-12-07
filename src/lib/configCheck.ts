@@ -99,7 +99,7 @@ export function checkConfig(env: Env, { otpProvider = DEFAULT_OTP_PROVIDER }: { 
     add("ID check", ekycId ? "EKYC_API_KEY" : "EKYC_CUSTOMER_ID", "error", "Missing while the other eKYC Now setting is set, so riders can't verify their ID.");
   else if (!ekycId) add("ID check", "EKYC_CUSTOMER_ID, EKYC_API_KEY", "ok", "Off. Add both to offer DigiLocker ID checks.");
   else
-    add("ID check", "EKYC_CHECKS_PER_MONTH", "ok", `DigiLocker ID checks on, up to ${Number(env.EKYC_CHECKS_PER_MONTH) || 50} a month${has(env, "EKYC_CHECKS_PER_MONTH") ? "" : " (default)"}.`);
+    add("ID check", "EKYC_CHECKS_PER_MONTH", "ok", `DigiLocker ID checks on, up to ${Number(env.EKYC_CHECKS_PER_MONTH) || 200} a month${has(env, "EKYC_CHECKS_PER_MONTH") ? "" : " (default)"}.`);
 
   // Alerts and background jobs
   if (!has(env, "NEXT_PUBLIC_VAPID_PUBLIC_KEY") || !has(env, "VAPID_PRIVATE_KEY"))

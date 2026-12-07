@@ -29,7 +29,7 @@ export async function startIdCheck(formData: FormData) {
   if (profile?.id_verified_at) redirect(`/profile/verify-id?back=${encodeURIComponent(back)}`);
 
   const admin = createServiceClient();
-  const monthCap = Number(process.env.EKYC_CHECKS_PER_MONTH) || 50;
+  const monthCap = Number(process.env.EKYC_CHECKS_PER_MONTH) || 200;
   const [{ count: monthCount }, { count: myCount }] = await Promise.all([
     admin.from("id_checks").select("id", { count: "exact", head: true }).gte("created_at", startOfMonthUtc()),
     admin.from("id_checks").select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", new Date(Date.now() - 86_400_000).toISOString()),

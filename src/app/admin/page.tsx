@@ -291,7 +291,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           <Meter
             label="DigiLocker ID checks started this month"
             used={idChecks.count ?? 0}
-            limit={Number(process.env.EKYC_CHECKS_PER_MONTH) || 50}
+            limit={Number(process.env.EKYC_CHECKS_PER_MONTH) || 200}
             hint={`${idVerified.count ?? 0} riders ID verified so far. Each check costs about ₹2.49 to ₹10 + GST. Change the cap with EKYC_CHECKS_PER_MONTH.`}
           />
         </Section>
