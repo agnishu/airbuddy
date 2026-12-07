@@ -25,10 +25,14 @@ test("landing trips are checked 3 hours and 45 minutes before landing", () => {
   assert.equal(dueStage(landing(-40, 1), now), 0);
 });
 
-test("departure trips are checked once, 6 hours before leave-by", () => {
+test("departure trips are checked 6 hours and 2 hours before leave-by", () => {
   assert.equal(dueStage(leaving(400), now), 0);
   assert.equal(dueStage(leaving(360), now), 1);
-  assert.equal(dueStage(leaving(60, 1), now), 0);
+  assert.equal(dueStage(leaving(200, 1), now), 0);
+  assert.equal(dueStage(leaving(120, 1), now), 2);
+  assert.equal(dueStage(leaving(60, 2), now), 0);
+  // A trip added late jumps straight to the last check.
+  assert.equal(dueStage(leaving(60), now), 2);
   assert.equal(dueStage(leaving(-200), now), 0); // flight already left
 });
 

@@ -14,7 +14,7 @@ export type RecheckTrip = {
 /**
  * Which re-check a trip is due for now (1 or 2), or 0 when none is due.
  * From the airport: check 1 within 3 hours of landing, check 2 within 45 minutes.
- * To the airport: one check within 6 hours of leave-by, while the flight hasn't left.
+ * To the airport: check 1 within 6 hours of leave-by, check 2 within 2 hours, while the flight hasn't left.
  */
 export function dueStage(trip: RecheckTrip, now: Date = new Date()): number {
   const t = now.getTime();
@@ -27,7 +27,9 @@ export function dueStage(trip: RecheckTrip, now: Date = new Date()): number {
     else if (flight - t <= 3 * HOUR) stage = 1;
   } else {
     if (flight <= t) return 0;
-    if (Date.parse(trip.ride_time) - t <= 6 * HOUR) stage = 1;
+    const leave = Date.parse(trip.ride_time) - t;
+    if (leave <= 2 * HOUR) stage = 2;
+    else if (leave <= 6 * HOUR) stage = 1;
   }
   return stage > trip.flight_checks ? stage : 0;
 }

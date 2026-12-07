@@ -13,6 +13,9 @@ import { Donation } from "./Donation";
 import { VerifiedBadge } from "../../trips/[id]/BoardingPass";
 import { SafetyMenu } from "./SafetyMenu";
 import { ShareTrip, type ShareDetails } from "./ShareTrip";
+import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/FlightChange";
+import { reinstateMatch } from "../../trips/actions";
+import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
 
 type Details = {
   status: RequestStatus;
@@ -59,10 +62,18 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
   if (!details) notFound();
 
   const open = details.status === "accepted" || details.status === "confirmed";
-  const { data: booking } =
+  const [{ data: booking }, { data: changesData }] = await Promise.all([
     details.status === "confirmed"
-      ? await supabase.rpc("booking_details", { p_request_id: id }).single<BookingDetails>()
-      : { data: null };
+      ? supabase.rpc("booking_details", { p_request_id: id }).single<BookingDetails>()
+      : Promise.resolve({ data: null }),
+    // Missing until the 2026-12-07 flight changes SQL is run; then nothing about flight changes is shown.
+    supabase.rpc("flight_changes", { p_trip: details.my_trip_id }),
+  ]);
+  const changes = (changesData ?? null) as FlightChanges | null;
+  const myBadge = changes ? flightBadge(changes) : null;
+  const partnerChange = partnersToMention(changes).find((p) => p.request_id === id);
+  const toAirport = details.direction === "to_airport";
+  const reinstatable = details.status === "cancelled" ? changes?.reinstatable?.find((r) => r.request_id === id) : undefined;
 
   const chatMessages = (messages ?? []) as Message[];
   const partnerPin = latestLocation(chatMessages, (sender) => sender !== user.id);
@@ -123,6 +134,23 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
           </div>
         </div>
 
+        {(partnerChange || myBadge) && (
+          <div className="space-y-2 px-4 pt-4">
+            {partnerChange && <PartnerFlightNote p={partnerChange} toAirport={toAirport} />}
+            {myBadge && changes && (
+              <p className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                <span>Your flight:</span>
+                <FlightBadgeTag badge={myBadge} />
+                {!changes.cancelled && (
+                  <span>
+                    now {toAirport ? "departs" : "lands"} at <LocalTime iso={changes.flight_time} withDate={false} />
+                  </span>
+                )}
+              </p>
+            )}
+          </div>
+        )}
+
         {details.status === "confirmed" && (
           <div className="space-y-3 px-4 pt-4">
             <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
@@ -178,6 +206,10 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
             defaultTime={details.my_ride_time}
             fromAirport={details.direction === "from_airport"}
           />
+        ) : reinstatable ? (
+          <div className="m-4">
+            <ReinstateCard r={reinstatable} action={reinstateMatch.bind(null, details.my_trip_id, id)} />
+          </div>
         ) : (
           <p className="m-4 rounded-xl bg-slate-100 p-3 text-sm text-slate-600">This chat is closed.</p>
         )}

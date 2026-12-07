@@ -160,6 +160,27 @@ export async function cancelTrip(tripId: string) {
   redirect("/trips");
 }
 
+/** Takes (or turns down) the new leave-home time suggested after the rider's flight changed. */
+export async function takeSuggestedTime(tripId: string, accept: boolean) {
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("use_suggested_ride_time", { p_trip: tripId, p_accept: accept });
+  if (error) redirect(`/trips/${tripId}?error=${encodeURIComponent(friendlyError(error.message))}`);
+  after(deliverPending);
+  revalidatePath(`/trips/${tripId}`);
+  revalidatePath("/trips");
+}
+
+/** Brings back a ride or request that a cancelled flight cancelled. */
+export async function reinstateMatch(tripId: string, requestId: string) {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("reinstate_match", { p_request_id: requestId });
+  if (error) redirect(`/trips/${tripId}?error=${encodeURIComponent(friendlyError(error.message))}`);
+  after(deliverPending);
+  revalidatePath("/trips");
+  if (data === "pending") redirect(`/trips/${tripId}?notice=${encodeURIComponent("Request reinstated.")}`);
+  redirect(`/chat/${requestId}`);
+}
+
 export async function requestMatch(fromTripId: string, toTripId: string) {
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("request_match", { p_from_trip_id: fromTripId, p_to_trip_id: toTripId });
