@@ -81,7 +81,7 @@ export async function logIn(page: Page, phone: string) {
 }
 
 /** Adds the photo, name, gender and consent that every new rider has to give. */
-export async function setUpProfile(page: Page, { name, gender }: { name: string; gender: "Woman" | "Man" | "Non-binary or other" | "Prefer not to say" }) {
+export async function setUpProfile(page: Page, { name, gender }: { name: string; gender: "Woman" | "Man" | "Non-binary or other" }) {
   await expect(page).toHaveURL(/\/profile/);
   const input = page.locator("label", { hasText: "Choose a photo" }).locator("input[type=file]");
   await ready(page, "input[type=file]");
@@ -98,7 +98,7 @@ export type Rider = { page: Page; phone: string; name: string; errors: string[] 
 
 type NewRider = {
   name: string;
-  gender?: "Woman" | "Man" | "Non-binary or other" | "Prefer not to say";
+  gender?: "Woman" | "Man" | "Non-binary or other";
   showPrompts?: boolean;
   /** A fixed number, such as the admin's (ADMIN_PHONE); otherwise a random one. */
   phone?: string;

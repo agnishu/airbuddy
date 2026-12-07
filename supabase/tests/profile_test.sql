@@ -71,3 +71,13 @@ end $$;
 reset role;
 update profiles set full_name = 'Gita R Rao' where id = '00000000-0000-0000-0000-0000000000f1';
 select pg_temp.check((select full_name from profiles where id = '00000000-0000-0000-0000-0000000000f1') = 'Gita R Rao', 'support can correct a name');
+
+-- "Prefer not to say" was removed: it can't be saved any more.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  update profiles set gender = 'undisclosed' where id = auth.uid();
+  raise exception 'FAILED: rider saved undisclosed gender';
+exception when check_violation then raise notice 'ok: "Prefer not to say" can no longer be saved';
+end $$;
+reset role;
