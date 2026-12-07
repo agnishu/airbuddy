@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
-import { Avatar } from "@/components/Avatar";
+import { Avatar, PassNotVerifiedTag } from "@/components/Avatar";
 import { Header } from "@/components/Header";
 import { LocalTime } from "@/components/LocalTime";
+import { PhotoZoom } from "@/components/PhotoZoom";
 import { latestLocation } from "@/lib/locationMessage";
 import { requireUser } from "@/lib/supabase/server";
 import type { RequestStatus } from "@/lib/types";
@@ -9,6 +10,7 @@ import { Booking } from "./Booking";
 import { Chat, type Message, type Plan } from "./Chat";
 import { blockRider, cancelRide, reportRider } from "./actions";
 import { Donation } from "./Donation";
+import { VerifiedBadge } from "../../trips/[id]/BoardingPass";
 import { SafetyMenu } from "./SafetyMenu";
 import { ShareTrip, type ShareDetails } from "./ShareTrip";
 
@@ -21,6 +23,8 @@ type Details = {
   direction: "to_airport" | "from_airport";
   airport_iata: string;
   my_ride_time: string;
+  /** Missing until the 2026-12-07 chat SQL is run; then nothing is shown. */
+  partner_pass_verified?: boolean | null;
 };
 
 type BookingDetails = {
@@ -96,11 +100,27 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
       />
       <main className="flex flex-1 flex-col">
         <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 text-sm">
-          <Avatar src={details.partner_photo_url} name={details.partner_first_name} size="sm" />
-          <p className="flex-1 text-slate-600">
-            {details.partner_first_name} from {details.partner_area}
-            {details.direction === "to_airport" ? ` · going to ${details.airport_iata}` : ` · coming from ${details.airport_iata}`}
-          </p>
+          {open ? (
+            <PhotoZoom src={details.partner_photo_url} name={details.partner_first_name} />
+          ) : (
+            <Avatar src={details.partner_photo_url} name={details.partner_first_name} size="sm" />
+          )}
+          <div className="min-w-0 flex-1 text-slate-600">
+            <p>
+              {details.partner_first_name} from {details.partner_area}
+              {details.direction === "to_airport" ? ` · going to ${details.airport_iata}` : ` · coming from ${details.airport_iata}`}
+            </p>
+            {details.partner_pass_verified === true && (
+              <p className="mt-1">
+                <VerifiedBadge small />
+              </p>
+            )}
+            {details.partner_pass_verified === false && (
+              <p className="mt-1">
+                <PassNotVerifiedTag />
+              </p>
+            )}
+          </div>
         </div>
 
         {details.status === "confirmed" && (

@@ -113,6 +113,9 @@ reset request.jwt.claim.sub;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select pg_temp.check((select partner_first_name || '/' || partner_area from chat_details(:'req')) = 'Bela/Indiranagar',
   'chat shows partner first name and area');
+select pg_temp.check((select partner_pass_verified from chat_details(:'req')), 'chat shows the partner''s verified boarding pass');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.check((select not partner_pass_verified from chat_details(:'req')), 'chat says when the partner''s boarding pass is not verified');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 select pg_temp.check(not exists (select 1 from chat_details(:'req')), 'outsiders see nothing of a chat');
 

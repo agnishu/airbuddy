@@ -11,7 +11,7 @@ import { BiggerCarNote, PartyIcons } from "@/components/Party";
 import { requireUser } from "@/lib/supabase/server";
 import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, requestMatch, respondToRequest } from "../actions";
-import { Avatar, NoPhotoTag } from "@/components/Avatar";
+import { Avatar, NoPhotoTag, PassNotVerifiedTag } from "@/components/Avatar";
 import { AddPhoto } from "./AddPhoto";
 import { BoardingPass, VerifiedBadge } from "./BoardingPass";
 
@@ -134,7 +134,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                     <div className="min-w-0 flex-1 text-sm">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-semibold">{m?.first_name ?? "A rider"}</span>
-                        {m?.boarding_pass_verified && <VerifiedBadge small />}
+                        {m && (m.boarding_pass_verified ? <VerifiedBadge small /> : <PassNotVerifiedTag />)}
                         {m && !m.photo_url && <NoPhotoTag />}
                       </p>
                       {m ? (
@@ -204,7 +204,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                     <div className="min-w-0 flex-1 text-sm">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-semibold">{m.first_name}</span>
-                        {m.boarding_pass_verified && <VerifiedBadge small />}
+                        {m.boarding_pass_verified ? <VerifiedBadge small /> : <PassNotVerifiedTag />}
                         {!m.photo_url && <NoPhotoTag />}
                       </p>
                       <p className="text-slate-600">

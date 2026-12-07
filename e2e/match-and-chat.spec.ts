@@ -33,6 +33,8 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   await expect(card.getByText("Koramangala · under 1 km")).toBeVisible();
   await expect(card.getByText("leaves at the same time")).toBeVisible();
   await expect(card.getByRole("img", { name: "Travelling alone · 1 check-in bag" })).toBeVisible();
+  // Asha hasn't scanned her boarding pass, and the card says so.
+  await expect(card.getByText("Pass not verified")).toBeVisible();
   await expect(bela.page.getByText("Rao")).toHaveCount(0); // first name only, never the surname
   await card.getByRole("button", { name: "Ask to share" }).click();
   await expect(bela.page.getByText(/Request sent\. Asha has until/)).toBeVisible();
@@ -53,6 +55,13 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   await asha.page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(asha.page.getByText("I'm near Sony World, see you at 7:30?")).toBeVisible();
   await expect(asha.page.getByLabel("Message Bela")).toBeVisible();
+  // The chat says Bela's pass isn't verified, and her photo opens full screen.
+  await expect(asha.page.getByText("Pass not verified")).toBeVisible();
+  await asha.page.getByRole("button", { name: "See Bela's photo bigger" }).click();
+  const bigPhoto = asha.page.getByRole("dialog", { name: "Bela's photo" });
+  await expect(bigPhoto.getByRole("img", { name: "Photo of Bela" })).toBeVisible();
+  await bigPhoto.getByRole("button", { name: "Close" }).click();
+  await expect(bigPhoto).toHaveCount(0);
   expect(asha.errors).toEqual([]);
 
   // Bela sees the messages and proposes a plan.
