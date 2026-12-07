@@ -13,7 +13,7 @@ import type { Match, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, reinstateMatch, requestMatch, respondToRequest, takeSuggestedTime } from "../actions";
 import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
 import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/FlightChange";
-import { Avatar, NoPhotoTag, PassNotVerifiedTag } from "@/components/Avatar";
+import { Avatar, FlightNotCheckedTag, NoPhotoTag, PassNotVerifiedTag } from "@/components/Avatar";
 import { AddPhoto } from "./AddPhoto";
 import { BoardingPass, VerifiedBadge } from "./BoardingPass";
 
@@ -43,7 +43,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
 
   const { data: trip } = await supabase
     .from("trips")
-    .select("id, direction, flight_number, airport_iata, airport_name, terminal, flight_time, ride_time, area, status, boarding_pass_verified_at, seats, bags")
+    .select("id, direction, flight_number, airport_iata, airport_name, terminal, flight_time, ride_time, area, status, boarding_pass_verified_at, seats, bags, flight_source")
     .eq("id", id)
     .single<Trip>();
   if (!trip) notFound();
@@ -110,7 +110,14 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
               Was due to {toAirport ? "depart" : "land"} at <LocalTime iso={changes.scheduled_time} withDate={false} />.
             </p>
           )}
-          {!toAirport && <p className="mt-2 text-xs text-slate-500">Ready for pickup after bags. We update this if the flight is delayed.</p>}
+          {trip.flight_source === "manual" ? (
+            <p className="mt-2 text-xs text-slate-500">
+              You typed this flight in, so we couldn&apos;t check it yet. We&apos;ll keep looking it up and tell you if it moves. Until then,
+              other riders see &quot;Flight not checked&quot;.
+            </p>
+          ) : (
+            !toAirport && <p className="mt-2 text-xs text-slate-500">Ready for pickup after bags. We update this if the flight is delayed.</p>
+          )}
         </section>
 
         {changes?.cancelled && trip.status !== "cancelled" && (
@@ -198,6 +205,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                         <span className="font-semibold">{m?.first_name ?? "A rider"}</span>
                         {m && (m.boarding_pass_verified ? <VerifiedBadge small /> : <PassNotVerifiedTag />)}
                         {m && !m.photo_url && <NoPhotoTag />}
+                        {m?.flight_checked === false && <FlightNotCheckedTag />}
                       </p>
                       {m ? (
                         <>
@@ -268,6 +276,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                         <span className="font-semibold">{m.first_name}</span>
                         {m.boarding_pass_verified ? <VerifiedBadge small /> : <PassNotVerifiedTag />}
                         {!m.photo_url && <NoPhotoTag />}
+                        {m.flight_checked === false && <FlightNotCheckedTag />}
                       </p>
                       <p className="text-slate-600">
                         {m.area} · {m.distance_band}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkResult, dueStage, pickLeg, type RecheckTrip } from "./flightRecheck.ts";
+import { checkResult, dueStage, matchesTypedFlight, pickLeg, type RecheckTrip } from "./flightRecheck.ts";
 import type { Flight } from "./flightParse.ts";
 
 const now = new Date("2026-12-05T10:00:00Z");
@@ -56,4 +56,14 @@ test("reads the latest time, cancellations and missing flights", () => {
   assert.deepEqual(checkResult([flight("DEL", "BLR", at(0), at(160), "Canceled")], trip), { status: "cancelled", flightTime: null });
   assert.equal(checkResult([flight("DEL", "BLR", at(0), at(160), "CanceledUncertain")], trip).status, "ok");
   assert.equal(checkResult([], trip).status, "unknown");
+});
+
+test("a hand-typed trip is linked to a found flight only near the typed time", () => {
+  const trip = { ...leaving(300), flight_time: at(450) };
+  const near = flight("BLR", "DEL", at(500), at(650));
+  const far = flight("BLR", "DEL", at(800), at(950));
+  assert.equal(matchesTypedFlight([near], trip), true);
+  assert.equal(matchesTypedFlight([far], trip), false);
+  assert.equal(matchesTypedFlight([flight("MAA", "DEL", at(450), at(600))], trip), false);
+  assert.equal(matchesTypedFlight([], trip), false);
 });

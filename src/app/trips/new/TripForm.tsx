@@ -270,9 +270,12 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
             <p className="text-slate-500" aria-live="polite">
               {looking ? `Finding ${normalizeFlightNumber(flightNumber)}…` : flights ? "" : "We'll find your flight times for you."}
             </p>
-            <button type="button" className="shrink-0 py-2 font-medium text-sky-700" onClick={() => setManual(true)}>
-              Enter by hand
-            </button>
+            {/* Typing a flight in is a fallback: it only appears once a search has finished. */}
+            {flights && !looking && (
+              <button type="button" className="shrink-0 py-2 font-medium text-sky-700" onClick={() => setManual(true)}>
+                Can&apos;t find your flight?
+              </button>
+            )}
           </div>
         )}
 
@@ -377,6 +380,10 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
             >
               ← Find it by flight number instead
             </button>
+            <p className="text-sm text-slate-600">
+              We&apos;ll keep trying to find your flight so we can tell you about delays. Until then, other riders see &quot;Flight not
+              checked&quot;.
+            </p>
             <div>
               <label className="label" htmlFor="airport">
                 {toAirport ? "Departure airport" : "Arrival airport"}

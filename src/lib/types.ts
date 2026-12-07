@@ -14,6 +14,7 @@ export type Trip = {
   boarding_pass_verified_at?: string | null;
   seats?: number;
   bags?: number;
+  flight_source?: "lookup" | "manual" | null;
 };
 
 export type Match = {
@@ -30,6 +31,8 @@ export type Match = {
   boarding_pass_verified: boolean;
   seats: number;
   bags: number;
+  /** False when the flight was typed in by hand and not yet found by the flight service. Missing until the 2026-12-08 SQL is run. */
+  flight_checked?: boolean;
 };
 
 export type RequestStatus = "pending" | "accepted" | "declined" | "expired" | "confirmed" | "cancelled";
