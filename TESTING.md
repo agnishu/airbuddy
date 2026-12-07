@@ -40,7 +40,7 @@ the screen looks fine.
 - Every new trip shows the "Before you share a ride" safety note, which must be ticked before saving ("Go back" keeps the form)
 - By flight number: looked up by itself, shown as "Flight found" with the address box focused next, leave-by time filled in (2.5 hours before), area chips, people count
 - A flight number with two routes asks which one the rider is on; the list folds into the chosen route, with "Change route"
-- An unknown flight can be entered by hand with the airport search
+- An unknown flight can be entered by hand with the airport search; the trip page says it isn't checked yet
 - When the flight service is busy, the rider is told and can type the details
 - "Use my current location" fills in the address and area
 - A trip from the airport uses the landing time

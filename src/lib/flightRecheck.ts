@@ -47,6 +47,17 @@ export function pickLeg(flights: Flight[], trip: Pick<RecheckTrip, "direction" |
   );
 }
 
+/**
+ * A hand-typed trip is only linked to a flight the service found when that flight's time at
+ * the trip's airport is within 3 hours of the typed time, so a typo can't move someone's trip.
+ */
+export function matchesTypedFlight(flights: Flight[], trip: RecheckTrip) {
+  const leg = pickLeg(flights, trip);
+  if (!leg) return false;
+  const end = trip.direction === "to_airport" ? leg.departure : leg.arrival;
+  return Math.abs(Date.parse(end.scheduledTime) - Date.parse(trip.flight_time)) <= 3 * HOUR;
+}
+
 export type CheckResult = { status: "ok"; flightTime: string } | { status: "cancelled" | "unknown"; flightTime: null };
 
 /** Turns a fresh lookup into what the database should apply to the trip. */

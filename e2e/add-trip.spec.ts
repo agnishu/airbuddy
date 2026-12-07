@@ -109,6 +109,7 @@ test.describe("Adding a trip", () => {
     await page.getByRole("button", { name: "Find ride buddies" }).click();
     await tickSafetyNote(page);
     await expect(page.getByText("QP1234 · BLR")).toBeVisible();
+    await expect(page.getByText(/You typed this flight in/)).toBeVisible();
   });
 
   test("when the flight service is busy, the rider is told and can type the details", async ({ rider }) => {

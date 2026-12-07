@@ -26,6 +26,11 @@ export function NoPhotoTag() {
 }
 
 /** Small grey tag next to a rider's name when they haven't verified their boarding pass for this trip. */
+/** On trips whose flight was typed in by hand, until the flight service finds it. */
+export function FlightNotCheckedTag() {
+  return <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Flight not checked</span>;
+}
+
 export function PassNotVerifiedTag() {
   return <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Pass not verified</span>;
 }
