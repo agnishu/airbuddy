@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 const startErrors: Record<string, string> = {
   busy: "ID checks are paused for now because we've reached this month's limit. Please try again next month.",
-  tries: "You've tried 3 times today. Please try again tomorrow.",
+  tries: "You've used today's tries. Please try again tomorrow.",
   setup: "ID checks aren't working right now. We've been told and will fix it soon.",
   service: "Couldn't open DigiLocker. Please try again in a minute.",
 };

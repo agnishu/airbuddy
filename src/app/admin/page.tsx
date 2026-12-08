@@ -10,7 +10,9 @@ import { deviceSummary } from "@/lib/feedback";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
 import { isProviderConfigured, OTP_PROVIDERS, type OtpProvider } from "@/lib/otpProvider";
 import { currentOtpProvider } from "@/lib/otpSettings";
-import { reviewReports, setFeedbackStatus, setOtpProvider } from "./actions";
+import { LIMITS, sourceNote, type LimitName, type ResolvedLimit } from "@/lib/limits";
+import { getAllLimits } from "@/lib/limitSettings";
+import { reviewReports, setFeedbackStatus, setLimit, setOtpProvider } from "./actions";
 
 export const metadata: Metadata = { title: "Admin · Airbuddy", robots: { index: false } };
 
@@ -57,24 +59,63 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 const dot: Record<CheckStatus, string> = { error: "bg-red-600", warn: "bg-amber-500", ok: "bg-emerald-600" };
 
-function Meter({ label, used, limit, hint }: { label: string; used: number; limit: number; hint: string }) {
-  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+/** A limit the admin can change here: how much is used (when counted), the cap, and a small form to change it. */
+function LimitCard({ name, limit, used, usedLabel, hint }: { name: LimitName; limit: ResolvedLimit; used?: number; usedLabel?: string; hint?: string }) {
+  const def = LIMITS[name];
+  const pct = used != null && limit.value > 0 ? Math.min(100, Math.round((used / limit.value) * 100)) : 0;
   const color = pct >= 100 ? "bg-red-600" : pct >= 80 ? "bg-amber-500" : "bg-sky-700";
   return (
-    <div className="card space-y-2">
+    <div className="card space-y-2" data-limit={name}>
       <div className="flex items-baseline justify-between gap-2">
-        <p className="font-medium">{label}</p>
+        <p className="font-medium">{usedLabel ?? def.label}</p>
         <p className="text-sm text-slate-600">
-          {used.toLocaleString("en-IN")} of {limit.toLocaleString("en-IN")}
+          {used != null ? `${used.toLocaleString("en-IN")} of ${limit.value.toLocaleString("en-IN")}` : limit.value.toLocaleString("en-IN")}
         </p>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="meter" aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit} aria-label={label}>
-        <div className={`h-full ${color}`} style={{ width: `${pct}%` }} />
-      </div>
-      <p className="text-sm text-slate-500">{hint}</p>
+      {used != null && (
+        <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="meter" aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit.value} aria-label={usedLabel ?? def.label}>
+          <div className={`h-full ${color}`} style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      <p className="text-sm text-slate-500">{hint ? `${hint} ` : ""}{def.help}</p>
+      <form action={setLimit} className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
+        <input type="hidden" name="name" value={name} />
+        <label className="min-w-0 flex-1 space-y-1 text-sm">
+          <span className="block font-medium text-slate-700">{def.label}</span>
+          <input
+            name="value"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={def.max}
+            step={1}
+            required
+            defaultValue={limit.value}
+            className="field tabular-nums"
+          />
+        </label>
+        <button className="btn-secondary px-3 py-2 text-sm">Save</button>
+        <p className="w-full text-xs text-slate-500">
+          {sourceNote(name, limit.source)}
+          {limit.source === "dashboard" && (
+            <>
+              {" · "}
+              <button name="reset" value="1" formNoValidate className="underline" aria-label={`Back to default for ${def.label}`}>
+                Back to default
+              </button>
+            </>
+          )}
+        </p>
+      </form>
     </div>
   );
 }
+
+const LIMIT_NOTICES: Record<string, { ok: boolean; text: string }> = {
+  saved: { ok: true, text: "Saved. The new limit applies from the next request, no redeploy needed." },
+  invalid: { ok: false, text: "Enter a whole number of 1 or more." },
+  failed: { ok: false, text: "Couldn't save. Run the SMS service SQL in Supabase (it adds the settings table), then try again." },
+};
 
 const OTP_NOTICES: Record<string, { ok: boolean; text: string }> = {
   saved: { ok: true, text: "Saved. The next login code goes through this service." },
@@ -92,12 +133,15 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
   const nowIso = now.toISOString();
 
-  const [{ otp }, otpProvider, twoFactorToday] = await Promise.all([
+  const [{ otp, limit: limitParam, which }, otpProvider, limits, twoFactorToday] = await Promise.all([
     searchParams,
     currentOtpProvider(),
+    getAllLimits(),
     db.from("phone_verifications").select("id", { count: "exact", head: true }).like("verification_id", "2factor:%").gte("created_at", new Date(now.getTime() - 86_400_000).toISOString()),
   ]);
   const otpNotice = typeof otp === "string" ? otp : undefined;
+  const limitNotice = typeof limitParam === "string" ? LIMIT_NOTICES[limitParam] : undefined;
+  const limitNoticeFor = typeof which === "string" && which in LIMITS ? LIMITS[which as LimitName].label : null;
   const [stats, riders, openTrips, confirmedTrips, sms, flights, idChecks, idVerified, feedbackNew, feedbackDone, errors, reports, reportCount, jobs, pausedRiders] = await Promise.all([
     db.from("daily_stats").select("day, metric, count").gte("day", new Date(now.getTime() - 31 * 86_400_000).toISOString().slice(0, 10)),
     db.from("profiles").select("id", { count: "exact", head: true }),
@@ -122,13 +166,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   ]);
 
   const { get } = sumStats((stats.data ?? []) as StatRow[], now);
-  const config = checkConfig(process.env, { otpProvider });
+  const config = checkConfig(process.env, { otpProvider, limits });
   const errorRows = (errors.data ?? []) as ErrorRow[];
   const jobRows = (jobs.data ?? []) as (JobRow & { schedule: string; last_message: string | null })[];
   const fresh = (feedbackNew.data ?? []) as unknown as FeedbackRow[];
   const done = (feedbackDone.data ?? []) as unknown as FeedbackRow[];
-  const smsLimit = Number(process.env.OTP_DAILY_LIMIT) || 500;
-  const flightLimit = Number(process.env.FLIGHT_LOOKUPS_PER_MONTH) || 180;
 
   // Open reports grouped by the rider they're about, oldest first, with the chat each came from.
   const openReports = (reports.data ?? []) as unknown as ReportRow[];
@@ -154,9 +196,9 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     newIdeas: fresh.filter((f) => f.kind !== "problem").length,
     reportsToReview: openReports.length,
     smsToday: sms.count ?? 0,
-    smsLimit,
+    smsLimit: limits.otp_daily.value,
     flightsMonth: flights.count ?? 0,
-    flightLimit,
+    flightLimit: limits.flight_lookups_monthly.value,
     jobs: jobRows,
     now,
   });
@@ -276,24 +318,32 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         </Section>
 
         <Section id="limits" title="Limits and costs">
-          <Meter
-            label="SMS login codes, last 24 hours"
+          <p className="text-sm text-slate-600">
+            Change a limit here and it applies straight away, with no redeploy. Until you do, the value in Vercel (or the built-in default) is used.
+          </p>
+          {limitNotice && (
+            <p role="status" className={`card text-sm ${limitNotice.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+              {limitNoticeFor ? `${limitNoticeFor}: ` : ""}
+              {limitNotice.text}
+            </p>
+          )}
+          <LimitCard
+            name="otp_daily"
+            limit={limits.otp_daily}
             used={sms.count ?? 0}
-            limit={smsLimit}
-            hint={`About ₹${Math.round((sms.count ?? 0) * 0.3)} at ₹0.30 a code. Change the cap with OTP_DAILY_LIMIT.`}
+            usedLabel="SMS login codes, last 24 hours"
+            hint={`About ₹${Math.round((sms.count ?? 0) * 0.3)} at ₹0.30 a code.`}
           />
-          <Meter
-            label="Flight lookups this month"
-            used={flights.count ?? 0}
-            limit={flightLimit}
-            hint="Only lookups that reach AeroDataBox count; repeats come from the cache. Change with FLIGHT_LOOKUPS_PER_MONTH."
-          />
-          <Meter
-            label="DigiLocker ID checks started this month"
+          <LimitCard name="flight_lookups_monthly" limit={limits.flight_lookups_monthly} used={flights.count ?? 0} usedLabel="Flight lookups this month" />
+          <LimitCard name="flight_lookups_per_rider_daily" limit={limits.flight_lookups_per_rider_daily} />
+          <LimitCard
+            name="id_checks_monthly"
+            limit={limits.id_checks_monthly}
             used={idChecks.count ?? 0}
-            limit={Number(process.env.EKYC_CHECKS_PER_MONTH) || 200}
-            hint={`${idVerified.count ?? 0} riders ID verified so far. Each check costs about ₹2.49 to ₹10 + GST. Change the cap with EKYC_CHECKS_PER_MONTH.`}
+            usedLabel="DigiLocker ID checks started this month"
+            hint={`${idVerified.count ?? 0} riders ID verified so far.`}
           />
+          <LimitCard name="id_checks_per_rider_daily" limit={limits.id_checks_per_rider_daily} />
         </Section>
 
         <Section id="feedback" title={`Problems and ideas from riders${fresh.length ? ` (${fresh.length} new)` : ""}`}>

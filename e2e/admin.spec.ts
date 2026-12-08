@@ -1,5 +1,5 @@
 import { ADMIN_PHONE } from "./env";
-import { addTripToAirport, admin, deleteGoogleRider, expect, newGoogleSession, setUpProfile, test } from "./helpers";
+import { addTripToAirport, admin, deleteGoogleRider, expect, newGoogleSession, openNewTrip, setUpProfile, test, tomorrow } from "./helpers";
 
 test("a rider reports a problem, and only the admin sees it on the dashboard", async ({ rider }) => {
   const asha = await rider({ name: "Asha Rao", gender: "Woman" });
@@ -154,5 +154,52 @@ test("the admin switches login codes to 2Factor and back, and riders log in thro
     expect(nita.errors).toEqual([]);
   } finally {
     await db.from("app_settings").upsert({ key: "otp_provider", value: "verifynow" }, { onConflict: "key" });
+  }
+});
+
+test("the admin changes a usage limit on the dashboard and it applies straight away", async ({ rider }) => {
+  const db = admin();
+  // The admin has already logged in several times in this file: clear the per-number SMS limit (3 per 15 minutes).
+  await db.from("phone_verifications").delete().like("phone", `%${ADMIN_PHONE}`);
+  try {
+    const nita = await rider({ name: "Nita Admin", gender: "Woman", phone: ADMIN_PHONE });
+    await nita.page.goto("/admin#limits");
+    const card = nita.page.locator('[data-limit="flight_lookups_per_rider_daily"]');
+    const input = card.getByRole("spinbutton", { name: "Flight lookups per rider a day" });
+    // Until changed here, the built-in default (or the Vercel value) is in use.
+    await expect(card).toContainText(/Built-in default|in Vercel/);
+    await expect(nita.page.locator('[data-limit="flight_lookups_monthly"]').getByRole("meter")).toBeVisible();
+
+    // Bad input is refused and nothing is saved.
+    await input.fill("0");
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(input).toHaveJSProperty("validity.valid", false);
+
+    await input.fill("1");
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(nita.page.getByRole("status")).toContainText("Flight lookups per rider a day: Saved.");
+    await expect(card).toContainText("Set here");
+    await expect(input).toHaveValue("1");
+
+    // A rider's second lookup of the day is now refused, with no redeploy.
+    const { page } = await rider({ name: "Kiran Das" });
+    await openNewTrip(page);
+    await page.getByLabel("Departure date").fill(tomorrow());
+    const unique = () => `QP ${1000 + Math.floor(Math.random() * 8999)}`;
+    await page.getByLabel("Flight number").fill(unique());
+    await expect(page.getByText("No flight found with that number on that date.")).toBeVisible();
+    await page.getByLabel("Flight number").fill(unique());
+    await expect(page.getByText("You've looked up a lot of flights today. Enter the details by hand.")).toBeVisible();
+
+    // Back to default removes the dashboard value.
+    await nita.page.reload();
+    await card.getByRole("button", { name: /Back to default/ }).click();
+    await expect(nita.page.getByRole("status")).toContainText("Saved.");
+    await expect(card).not.toContainText("Set here");
+    const { data } = await db.from("app_settings").select("key").like("key", "limit:%");
+    expect(data).toEqual([]);
+    expect(nita.errors).toEqual([]);
+  } finally {
+    await db.from("app_settings").delete().like("key", "limit:%");
   }
 });

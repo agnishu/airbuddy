@@ -5,14 +5,13 @@ import { normalizeFlightNumber } from "@/lib/rideTime";
 import { parseFlights, type Flight } from "@/lib/flightParse";
 import { externalUrl } from "@/lib/externalUrl";
 import { logError } from "@/lib/errorLog";
+import { getLimit } from "@/lib/limitSettings";
 import { flightKey, isFresh, riderCacheMinutes } from "@/lib/flightCache";
 
 export type { Flight };
 
 // Each lookup costs 2 AeroDataBox units (the free Basic plan has 400 a month).
-// Shared (cached) lookups don't count. Override with the env vars below.
-const DEFAULT_PER_USER_PER_DAY = 15;
-const DEFAULT_PER_MONTH = 180;
+// Shared (cached) lookups don't count. The admin sets the limits on the dashboard (src/lib/limits.ts).
 
 async function fetchFromApi(number: string, date: string) {
   const key = process.env.RAPIDAPI_KEY;
@@ -47,8 +46,8 @@ function startOfMonthUtc() {
 
 /** Keeps one rider, or a busy month, from using up the flight API plan. */
 async function checkLimits(db: ReturnType<typeof createServiceClient>, userId: string | null, monthShare = 1) {
-  const perUser = Number(process.env.FLIGHT_LOOKUPS_PER_USER_PER_DAY) || DEFAULT_PER_USER_PER_DAY;
-  const perMonth = Math.floor((Number(process.env.FLIGHT_LOOKUPS_PER_MONTH) || DEFAULT_PER_MONTH) * monthShare);
+  const [perUser, monthLimit] = await Promise.all([getLimit("flight_lookups_per_rider_daily"), getLimit("flight_lookups_monthly")]);
+  const perMonth = Math.floor(monthLimit * monthShare);
   const [{ count: mine }, { count: month }] = await Promise.all([
     userId
       ? db
@@ -61,7 +60,7 @@ async function checkLimits(db: ReturnType<typeof createServiceClient>, userId: s
   ]);
   if ((month ?? 0) >= perMonth) {
     if (monthShare < 1) throw new FlightBudgetError("Flight re-checks have used their share of this month's lookups.");
-    await logError(`[flights] Monthly limit of ${perMonth} lookups reached. Raise FLIGHT_LOOKUPS_PER_MONTH after upgrading the plan.`);
+    await logError(`[flights] Monthly limit of ${perMonth} lookups reached. Raise it on the admin page (Limits) after upgrading the plan.`);
     throw new FlightLookupError("Flight lookup is busy right now. Enter the details by hand.");
   }
   if ((mine ?? 0) >= perUser) {
