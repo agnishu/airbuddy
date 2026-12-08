@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
@@ -13,6 +13,8 @@ declare global {
 }
 
 const KEY = "airbuddy-install-dismissed-at";
+/** Set once Android tells us Airbuddy was installed, so the browser tab stops asking. */
+const INSTALLED_KEY = "airbuddy-installed-at";
 /** After "Later", ask again after this long. */
 const ASK_AGAIN_MS = 3 * 24 * 3_600_000;
 
@@ -24,8 +26,23 @@ function platform(): Platform {
 }
 
 function isInstalled() {
-  return window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+  if (window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true) return true;
+  try {
+    return !!localStorage.getItem(INSTALLED_KEY);
+  } catch {
+    return false;
+  }
 }
+
+function rememberInstalled() {
+  try {
+    localStorage.setItem(INSTALLED_KEY, String(Date.now()));
+  } catch {}
+  window.dispatchEvent(new Event("airbuddy-installed"));
+}
+
+// Android fires this whichever way the app was added (our button or Chrome's own menu).
+if (typeof window !== "undefined") window.addEventListener("appinstalled", rememberInstalled);
 
 function recentlyDismissed() {
   try {
@@ -51,6 +68,55 @@ function rememberLater() {
   try {
     localStorage.setItem(KEY, String(Date.now()));
   } catch {}
+}
+
+function subscribeInstalled(onChange: () => void) {
+  window.addEventListener("airbuddy-installed", onChange);
+  return () => window.removeEventListener("airbuddy-installed", onChange);
+}
+
+/** The phone to show steps for while Airbuddy isn't installed yet, ignoring "Later". */
+function bannerTarget(): Platform {
+  const p = platform();
+  return p && !isInstalled() ? p : null;
+}
+
+/**
+ * A slim strip at the top of every screen for phone users still in a browser tab, until Airbuddy is on their
+ * Home Screen. "Later" on the big sheet only hides the sheet; this strip stays as a quiet reminder.
+ * Not on the landing page, where "Find a ride buddy" already offers it.
+ */
+export function InstallBanner() {
+  const target = useSyncExternalStore(subscribeInstalled, bannerTarget, () => null);
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  if (!target || pathname === "/") return null;
+  return (
+    <>
+      <div className="flex items-center gap-3 border-b border-sky-100 bg-sky-50 px-4 py-2.5 text-sm">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icon-192.png" alt="" className="h-8 w-8 rounded-lg" />
+        <p className="flex-1 leading-tight">
+          <span className="block font-semibold text-slate-900">Use Airbuddy like an app</span>
+          <span className="text-xs text-slate-600">Add it to your Home Screen for an app-like experience.</span>
+        </p>
+        <button type="button" className="btn-primary px-4 py-1.5 text-sm" aria-label="Add Airbuddy to your Home Screen" onClick={() => setOpen(true)}>
+          Add
+        </button>
+      </div>
+      {open && (
+        <InstallSheet
+          target={target}
+          beforeSignIn={pathname.startsWith("/login")}
+          onDone={() => setOpen(false)}
+          onLater={() => {
+            rememberLater();
+            setOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 function useInstallEvent() {
@@ -135,7 +201,10 @@ function InstallSheet({
     await installEvent.prompt();
     const { outcome } = await installEvent.userChoice;
     window.__installEvent = null;
-    if (outcome === "accepted") onDone();
+    if (outcome === "accepted") {
+      rememberInstalled();
+      onDone();
+    }
   }
 
   return (
