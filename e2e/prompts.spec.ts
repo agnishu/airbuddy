@@ -1,4 +1,4 @@
-import { expect, test } from "./helpers";
+import { expect, newPhoneSession, ready, test } from "./helpers";
 
 test("on a phone, Your trips offers the Home Screen and alerts once, and remembers Not now", async ({ rider }) => {
   const { page, errors } = await rider({ name: "Pooja Singh", gender: "Woman", showPrompts: true });
@@ -39,4 +39,52 @@ test("every app icon (Home Screen, browser tab, manifest) is served as an image"
     expect(res.ok(), path).toBe(true);
     expect(res.headers()["content-type"], path).toMatch(/^image\//);
   }
+});
+
+test("phone users in a browser tab keep a small Add to Home Screen strip until Airbuddy is installed", async ({ browser }) => {
+  const { context, page, errors } = await newPhoneSession(browser);
+  const strip = page.getByRole("button", { name: "Add Airbuddy to your Home Screen", exact: true });
+  const sheet = page.getByRole("dialog", { name: /add Airbuddy to your Home Screen/ });
+
+  // Not on the landing page: "Find a ride buddy" already offers it there.
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Find a ride buddy" })).toBeVisible();
+  await expect(strip).toHaveCount(0);
+
+  // Even after "Later" on the big sheet (newPhoneSession already set that), the strip shows and opens the steps.
+  await page.goto("/login");
+  await ready(page, "#phone");
+  await expect(strip).toBeVisible();
+  await strip.click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByText("Add to Home screen")).toBeVisible();
+  await sheet.getByRole("button", { name: /continue in the browser/i }).click();
+  await expect(sheet).toBeHidden();
+  await page.reload();
+  await expect(strip).toBeVisible();
+
+  // Once Android says it's installed, the strip goes for good.
+  await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+  await expect(strip).toHaveCount(0);
+  await page.reload();
+  await ready(page, "#phone");
+  await expect(strip).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("the Add to Home Screen strip is hidden when opened from the Home Screen and on computers", async ({ browser }) => {
+  const app = await newPhoneSession(browser);
+  await app.context.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await app.page.goto("/login");
+  await ready(app.page, "#phone");
+  await expect(app.page.getByText("Use Airbuddy like an app")).toHaveCount(0);
+  await app.context.close();
+
+  const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 }, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36" });
+  const page = await desktop.newPage();
+  await page.goto("/login");
+  await ready(page, "#phone");
+  await expect(page.getByText("Use Airbuddy like an app")).toHaveCount(0);
+  await desktop.close();
 });
