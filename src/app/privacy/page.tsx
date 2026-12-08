@@ -52,6 +52,10 @@ export default function PrivacyPage() {
           <strong>Security records</strong>: login code requests (number and network address), error logs, and reports you make or
           receive, to stop abuse and keep riders safe.
         </li>
+        <li>
+          <strong>Page visit counts</strong>: which pages are opened, with rough country, device and browser type, through Vercel Web
+          Analytics. It uses no cookies and doesn&apos;t identify you.
+        </li>
       </ul>
       <p>We don&apos;t show ads, and we never sell your data.</p>
 

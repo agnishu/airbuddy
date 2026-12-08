@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { InstallBanner } from "@/components/InstallPrompt";
 import "./globals.css";
 
@@ -37,6 +38,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <InstallBanner />
           {children}
         </div>
+        {/* Cookie-free page visit counts (Vercel Web Analytics). */}
+        <Analytics />
       </body>
     </html>
   );
