@@ -1,5 +1,6 @@
 import { DEFAULT_OTP_PROVIDER, isProviderConfigured, OTP_PROVIDERS, type OtpProvider } from "./otpProvider.ts";
 import { parseTestNumbers } from "./phone.ts";
+import { resolveLimit, type LimitName, type ResolvedLimit } from "./limits.ts";
 
 export type CheckStatus = "error" | "warn" | "ok";
 
@@ -18,16 +19,23 @@ const has = (env: Env, ...names: string[]) => names.some((n) => Boolean(env[n]?.
 
 /** The flight API's free plan allows about 200 lookups a month; Pro allows about 2,400. */
 export const FREE_FLIGHT_LIMIT = 200;
-const DEFAULT_FLIGHT_LIMIT = 180;
-const DEFAULT_OTP_LIMIT = 500;
 const PHONE_EMAIL_DOMAIN = "phone.airbuddy.app";
 
 /**
  * Checks the app's settings (Vercel environment variables) for anything missing, left on a test
  * value, or out of step. Only names and safe values (limits, public addresses) are ever shown.
  */
-export function checkConfig(env: Env, { otpProvider = DEFAULT_OTP_PROVIDER }: { otpProvider?: OtpProvider } = {}): ConfigCheck[] {
+export function checkConfig(
+  env: Env,
+  { otpProvider = DEFAULT_OTP_PROVIDER, limits = {} }: { otpProvider?: OtpProvider; limits?: Partial<Record<LimitName, ResolvedLimit>> } = {},
+): ConfigCheck[] {
   const checks: ConfigCheck[] = [];
+  // Limits changed on the admin page win over the Vercel variable, so report the value actually in use.
+  const limit = (name: LimitName, envName: string) => {
+    const l = limits[name] ?? resolveLimit(name, null, env);
+    const setting = l.source === "dashboard" ? `${envName} (overridden under Limits)` : envName;
+    return { value: l.value, setting, suffix: l.source === "default" ? " (default)" : l.source === "dashboard" ? ", set on this page" : "" };
+  };
   const add = (area: string, setting: string, status: CheckStatus, note: string) => checks.push({ area, setting, status, note });
 
   // Database
@@ -56,8 +64,8 @@ export function checkConfig(env: Env, { otpProvider = DEFAULT_OTP_PROVIDER }: { 
       `${testNumbers} test ${testNumbers === 1 ? "number logs" : "numbers log"} in with a fixed code and no SMS. Delete this setting before launch.`,
     );
 
-  const otpLimit = Number(env.OTP_DAILY_LIMIT) || DEFAULT_OTP_LIMIT;
-  add("Login", "OTP_DAILY_LIMIT", "ok", `${otpLimit} SMS codes a day across everyone${has(env, "OTP_DAILY_LIMIT") ? "" : " (default)"}.`);
+  const otpLimit = limit("otp_daily", "OTP_DAILY_LIMIT");
+  add("Login", otpLimit.setting, "ok", `${otpLimit.value} SMS codes a day across everyone${otpLimit.suffix}.`);
 
   const turnstilePublic = has(env, "NEXT_PUBLIC_TURNSTILE_SITE_KEY");
   const turnstileSecret = has(env, "TURNSTILE_SECRET_KEY");
@@ -77,15 +85,15 @@ export function checkConfig(env: Env, { otpProvider = DEFAULT_OTP_PROVIDER }: { 
 
   // Flights
   if (!has(env, "RAPIDAPI_KEY")) add("Flights", "RAPIDAPI_KEY", "error", "Missing. Riders must type flight details by hand.");
-  const flightLimit = Number(env.FLIGHT_LOOKUPS_PER_MONTH) || DEFAULT_FLIGHT_LIMIT;
-  if (flightLimit <= FREE_FLIGHT_LIMIT)
+  const flightLimit = limit("flight_lookups_monthly", "FLIGHT_LOOKUPS_PER_MONTH");
+  if (flightLimit.value <= FREE_FLIGHT_LIMIT)
     add(
       "Flights",
-      "FLIGHT_LOOKUPS_PER_MONTH",
+      flightLimit.setting,
       "warn",
-      `${flightLimit} lookups a month, the free-plan level. After upgrading AeroDataBox to Pro ($8/month), set it to 2400.`,
+      `${flightLimit.value} lookups a month, the free-plan level. After upgrading AeroDataBox to Pro ($8/month), raise it to 2400 under Limits above.`,
     );
-  else add("Flights", "FLIGHT_LOOKUPS_PER_MONTH", "ok", `${flightLimit} lookups a month.`);
+  else add("Flights", flightLimit.setting, "ok", `${flightLimit.value} lookups a month${flightLimit.suffix}.`);
 
   // Maps
   if (!has(env, "GOOGLE_MAPS_API_KEY"))
@@ -98,8 +106,10 @@ export function checkConfig(env: Env, { otpProvider = DEFAULT_OTP_PROVIDER }: { 
   if (ekycId !== ekycKey)
     add("ID check", ekycId ? "EKYC_API_KEY" : "EKYC_CUSTOMER_ID", "error", "Missing while the other eKYC Now setting is set, so riders can't verify their ID.");
   else if (!ekycId) add("ID check", "EKYC_CUSTOMER_ID, EKYC_API_KEY", "ok", "Off. Add both to offer DigiLocker ID checks.");
-  else
-    add("ID check", "EKYC_CHECKS_PER_MONTH", "ok", `DigiLocker ID checks on, up to ${Number(env.EKYC_CHECKS_PER_MONTH) || 200} a month${has(env, "EKYC_CHECKS_PER_MONTH") ? "" : " (default)"}.`);
+  else {
+    const idLimit = limit("id_checks_monthly", "EKYC_CHECKS_PER_MONTH");
+    add("ID check", idLimit.setting, "ok", `DigiLocker ID checks on, up to ${idLimit.value} a month${idLimit.suffix}.`);
+  }
 
   // Alerts and background jobs
   if (!has(env, "NEXT_PUBLIC_VAPID_PUBLIC_KEY") || !has(env, "VAPID_PRIVATE_KEY"))

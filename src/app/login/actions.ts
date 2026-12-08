@@ -12,11 +12,10 @@ import { storedVerificationId } from "@/lib/otpProvider";
 import { currentOtpProvider } from "@/lib/otpSettings";
 import { redeemPhoneCode } from "@/lib/phoneCode";
 import { logError } from "@/lib/errorLog";
+import { getLimit } from "@/lib/limitSettings";
 
 const MAX_SENDS_PER_NUMBER = 3; // per 15 minutes
 const MAX_SENDS_PER_IP = 10; // per hour
-// Caps SMS spend if someone gets past the other limits. Override with OTP_DAILY_LIMIT.
-const DEFAULT_DAILY_LIMIT = 500;
 
 async function clientIp() {
   const h = await headers();
@@ -39,8 +38,9 @@ export async function sendLoginCode(formData: FormData): Promise<SendResult> {
   }
 
   const db = createServiceClient();
-  const dailyLimit = Number(process.env.OTP_DAILY_LIMIT) || DEFAULT_DAILY_LIMIT;
-  const [{ count: byNumber }, { count: byIp }, { count: today }] = await Promise.all([
+  // Caps SMS spend if someone gets past the other limits. Set on the admin page (Limits).
+  const [dailyLimit, { count: byNumber }, { count: byIp }, { count: today }] = await Promise.all([
+    getLimit("otp_daily"),
     db.from("phone_verifications").select("id", { count: "exact", head: true }).eq("phone", mobile).gte("created_at", minutesAgo(15)),
     ip
       ? db.from("phone_verifications").select("id", { count: "exact", head: true }).eq("ip", ip).gte("created_at", minutesAgo(60))
@@ -48,7 +48,7 @@ export async function sendLoginCode(formData: FormData): Promise<SendResult> {
     db.from("phone_verifications").select("id", { count: "exact", head: true }).gte("created_at", minutesAgo(24 * 60)),
   ]);
   if ((today ?? 0) >= dailyLimit) {
-    await logError(`[login] Daily SMS limit of ${dailyLimit} reached. Raise OTP_DAILY_LIMIT if this is real traffic.`);
+    await logError(`[login] Daily SMS limit of ${dailyLimit} reached. Raise it on the admin page (Limits) if this is real traffic.`);
     return { error: "Login by SMS is busy right now. Try again later, or continue with Google." };
   }
   if ((byNumber ?? 0) >= MAX_SENDS_PER_NUMBER || (byIp ?? 0) >= MAX_SENDS_PER_IP) {

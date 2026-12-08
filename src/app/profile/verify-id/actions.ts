@@ -3,11 +3,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createDigilockerLink, EkycError } from "@/lib/ekyc";
+import { getLimit } from "@/lib/limitSettings";
 import { isProfileComplete, PROFILE_FIELDS } from "@/lib/profile";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
-
-/** Tries a rider can start in 24 hours, so tapping the button again and again can't run up the bill. */
-const TRIES_PER_DAY = 3;
 
 function safeBack(back: string) {
   return back.startsWith("/") && !back.startsWith("//") ? back : "/profile";
@@ -29,13 +27,15 @@ export async function startIdCheck(formData: FormData) {
   if (profile?.id_verified_at) redirect(`/profile/verify-id?back=${encodeURIComponent(back)}`);
 
   const admin = createServiceClient();
-  const monthCap = Number(process.env.EKYC_CHECKS_PER_MONTH) || 200;
-  const [{ count: monthCount }, { count: myCount }] = await Promise.all([
+  // Both caps are set on the admin page (Limits); tries per day keeps repeat taps from running up the bill.
+  const [monthCap, triesPerDay, { count: monthCount }, { count: myCount }] = await Promise.all([
+    getLimit("id_checks_monthly"),
+    getLimit("id_checks_per_rider_daily"),
     admin.from("id_checks").select("id", { count: "exact", head: true }).gte("created_at", startOfMonthUtc()),
     admin.from("id_checks").select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", new Date(Date.now() - 86_400_000).toISOString()),
   ]);
   if ((monthCount ?? 0) >= monthCap) fail("busy");
-  if ((myCount ?? 0) >= TRIES_PER_DAY) fail("tries");
+  if ((myCount ?? 0) >= triesPerDay) fail("tries");
 
   const h = await headers();
   // Back to the same address the rider is on, so they stay logged in.

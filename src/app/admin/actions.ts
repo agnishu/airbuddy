@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { isAdmin } from "@/lib/adminAccess";
 import { isProviderConfigured, parseOtpProvider } from "@/lib/otpProvider";
 import { saveOtpProvider } from "@/lib/otpSettings";
+import { parseLimitName, parseLimitValue } from "@/lib/limits";
+import { saveLimit } from "@/lib/limitSettings";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
 
 export async function setFeedbackStatus(formData: FormData) {
@@ -46,4 +48,21 @@ export async function setOtpProvider(formData: FormData) {
   const saved = await saveOtpProvider(provider);
   revalidatePath("/admin");
   redirect(`/admin?otp=${saved ? "saved" : "failed"}#login-codes`);
+}
+
+/**
+ * Changes a usage limit (SMS codes, flight lookups, DigiLocker checks). Takes effect on the next request,
+ * no redeploy. "Back to default" removes the saved value, so the Vercel variable or built-in default applies.
+ */
+export async function setLimit(formData: FormData) {
+  const { user } = await requireUser();
+  if (!(await isAdmin(user))) notFound();
+  const name = parseLimitName(formData.get("name"));
+  if (!name) redirect("/admin?limit=invalid#limits");
+  const reset = formData.get("reset") === "1";
+  const value = reset ? null : parseLimitValue(name, formData.get("value"));
+  if (!reset && value == null) redirect(`/admin?limit=invalid&which=${name}#limits`);
+  const saved = await saveLimit(name, value);
+  revalidatePath("/admin");
+  redirect(`/admin?limit=${saved ? "saved" : "failed"}&which=${name}#limits`);
 }

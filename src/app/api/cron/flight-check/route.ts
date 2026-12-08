@@ -16,7 +16,7 @@ export const maxDuration = 60;
 
 const isFlightNumber = (n: string) => /^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(normalizeFlightNumber(n));
 
-// Re-checks may use up to this share of FLIGHT_LOOKUPS_PER_MONTH; the rest is kept for new trips.
+// Re-checks may use up to this share of the monthly flight lookup limit (admin page); the rest is kept for new trips.
 const RECHECK_MONTH_SHARE = 0.8;
 // A cached lookup newer than this is fresh enough for a re-check.
 const FRESH_MINUTES = 30;
