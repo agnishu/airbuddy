@@ -23,6 +23,9 @@ function randomIp() {
 /** Service-role client for test bookkeeping (cleanup and checking what the database holds), never used to drive the app. */
 export const admin = () => createClient(supabase.url, supabase.secretKey, { auth: { persistSession: false } });
 
+/** Everything the Content Security Policy blocked during the current test. Checked after every rider test. */
+export const blocked: string[] = [];
+
 /** Opens a fresh phone-sized browser, as a new visitor would. */
 export async function newPhoneSession(browser: Browser, { showPrompts = false } = {}) {
   const context = await browser.newContext({
@@ -45,6 +48,10 @@ export async function newPhoneSession(browser: Browser, { showPrompts = false } 
   // Any uncaught error in the page fails the test, even if the screen still looks fine.
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`${e.message} (on ${page.url().replace(/^https?:\/\/[^/]+/, "")})`));
+  // Anything the security policy blocks would be broken for riders too (see src/lib/securityHeaders.ts).
+  page.on("console", (m) => {
+    if (m.type() === "error" && /Content Security Policy/i.test(m.text())) blocked.push(`${m.text()} (on ${page.url()})`);
+  });
   return { context, page, errors };
 }
 
@@ -130,10 +137,12 @@ export const test = base.extend<{ rider: (opts: NewRider) => Promise<Rider> }>({
       return { page, phone, name, errors };
     });
     for (const c of contexts) await c.close();
+    const seen = blocked.splice(0);
     const db = admin();
     const { data } = await db.auth.admin.listUsers({ perPage: 1000 });
     const emails = new Set(phones.map((p) => `91${p}@${appEnv.PHONE_LOGIN_EMAIL_DOMAIN}`));
     for (const u of data?.users ?? []) if (u.email && emails.has(u.email)) await db.auth.admin.deleteUser(u.id);
+    expect(seen, "the security policy blocked something the app needs").toEqual([]);
   },
 });
 

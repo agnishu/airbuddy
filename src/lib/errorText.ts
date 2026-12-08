@@ -27,3 +27,8 @@ export function errorText(args: unknown[]): { source: string; message: string } 
 export function looksLikeKeyProblem(message: string) {
   return /HTTP (401|403)\b|REQUEST_DENIED|API key|not subscribed|PERMISSION_DENIED|BILLING|insufficient (balance|credit)/i.test(message);
 }
+
+/** The error-spike alert text: how many errors, and the latest one so the admin can guess what broke. */
+export function spikeAlertBody(count: number, latest: { source: string; message: string }) {
+  return `${count} errors in the last 15 minutes. Latest (${latest.source}): ${latest.message}`.slice(0, 200);
+}
