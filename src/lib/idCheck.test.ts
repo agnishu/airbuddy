@@ -6,6 +6,9 @@ test("reads the DigiLocker link from a nested answer", () => {
   const body = { api_status: "SUCCESS", api_data: { response_code: 200, api_data: { url: "https://digilocker.gov.in/x?y=1", reference_id: 12345, redirect_url: "https://airbuddy.co.in/profile/verify-id" } } };
   assert.deepEqual(readLink(body), { url: "https://digilocker.gov.in/x?y=1", reference: "12345" });
   assert.equal(readLink({ api_status: "FAILED" }), null);
+  // The end-to-end tests' stand-in DigiLocker runs on plain http on this machine; nothing else may.
+  assert.deepEqual(readLink({ url: "http://127.0.0.1:4010/digilocker/consent?ref=1", reference_id: "1" }), { url: "http://127.0.0.1:4010/digilocker/consent?ref=1", reference: "1" });
+  assert.equal(readLink({ url: "http://evil.example/x", reference_id: "1" }), null);
 });
 
 test("status skips the envelope's SUCCESS", () => {

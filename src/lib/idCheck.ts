@@ -33,9 +33,14 @@ export function findText(obj: Json, keys: string[], ok: (v: string) => boolean =
   return null;
 }
 
+/** A web link the rider can be sent to: https, or plain http only on this machine (the test stand-in). */
+export function isLinkUrl(v: string) {
+  return /^https:\/\//i.test(v) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(v);
+}
+
 /** The DigiLocker page link and the reference to check on it later, from the create-link answer. */
 export function readLink(body: Json): { url: string; reference: string } | null {
-  const url = findText(body, ["url", "consent_url", "digilocker_url", "authorization_url", "link"], (v) => /^https:\/\//i.test(v));
+  const url = findText(body, ["url", "consent_url", "digilocker_url", "authorization_url", "link"], isLinkUrl);
   const reference = findText(body, ["reference_id", "digilocker_request_id", "verification_id", "request_id", "id"]);
   return url && reference ? { url, reference } : null;
 }
