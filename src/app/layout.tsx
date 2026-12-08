@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,6 +34,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full bg-slate-50 text-slate-900">
         <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">{children}</div>
+        {/* Cookie-free page visit counts (Vercel Web Analytics). */}
+        <Analytics />
       </body>
     </html>
   );
