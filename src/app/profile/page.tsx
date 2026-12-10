@@ -15,6 +15,8 @@ import { ekycConfigured } from "@/lib/ekyc";
 import { startIdCheck } from "./verify-id/actions";
 import { PhotoWithNote } from "./PhotoWithNote";
 import { ProfileSetup } from "./ProfileSetup";
+import { RatingLine } from "@/components/Ratings";
+import { MIN_RATINGS_SHOWN, type RatingStats } from "@/lib/ratings";
 
 const genders = [
   { value: "female", label: "Woman" },
@@ -65,14 +67,17 @@ export default async function ProfilePage({
     .single();
   const complete = isProfileComplete(profile);
   // Ways to log in to this one account: a mobile number and/or Google.
-  const [{ data: phoneLogin }, { data: identities }, { data: idCheck }] = complete
+  const [{ data: phoneLogin }, { data: identities }, { data: idCheck }, { data: myRatings }] = complete
     ? await Promise.all([
         createServiceClient().from("phone_logins").select("phone").eq("user_id", user.id).maybeSingle(),
         supabase.auth.getUserIdentities(),
         // Fails quietly (no badge, no card) until the 2026-12-08 ID verification SQL is run.
         supabase.from("profiles").select("id_verified_at").eq("id", user.id).maybeSingle<{ id_verified_at: string | null }>(),
+        // Missing until the 2026-12-10 ratings SQL is run; then the section is hidden.
+        supabase.rpc("my_rating_stats"),
       ])
-    : [{ data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }];
+  const ratingStats = (myRatings ?? null) as RatingStats | null;
   const idVerified = Boolean(idCheck?.id_verified_at);
   // Accounts made with a phone number always log in with it, even before the number was stored separately.
   const metaPhone = typeof user.user_metadata?.phone === "string" ? user.user_metadata.phone : null;
@@ -172,6 +177,25 @@ export default async function ProfilePage({
             )}
           </section>
         ) : null}
+
+        {complete && ratingStats && (
+          <section id="ratings" className="space-y-2">
+            <p className="label">Your ratings</p>
+            <div className="card space-y-1 py-3 text-sm">
+              {ratingStats.rides >= MIN_RATINGS_SHOWN ? (
+                <>
+                  <RatingLine stats={ratingStats} />
+                  <p className="text-slate-500">Riders you match with see this.</p>
+                </>
+              ) : (
+                <p className="text-slate-600">
+                  After {MIN_RATINGS_SHOWN} rated rides, riders you match with see how many rides you&apos;ve shared and your 👍 count.
+                  {ratingStats.rides === 1 ? " You have 1 so far." : ""}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
 
         {complete && idCheck && !idVerified && ekycConfigured() ? (
           <section id="verify-id">

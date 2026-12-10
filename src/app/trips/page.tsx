@@ -10,6 +10,14 @@ import { requireUser } from "@/lib/supabase/server";
 import type { Trip } from "@/lib/types";
 import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
 import { FlightBadgeTag } from "@/components/FlightChange";
+import { RateRideCard } from "@/components/Ratings";
+import { dueForCard, type RideToRate } from "@/lib/ratings";
+
+const RATED: Record<string, string> = {
+  shared: "Thanks for rating. It counts once the other rider rates too, or after 7 days.",
+  not_shared: "Thanks for letting us know.",
+  no_show: "Thanks for telling us. We keep an eye on riders who don't show up.",
+};
 
 /** Trips whose ride was more than 6 hours ago drop off the list. */
 function listCutoff() {
@@ -30,10 +38,11 @@ function tripStatus(t: Trip, matchCount: number, requests: RequestRow[], userId:
   return { kind: "searching", label: "Searching", action: "View trip" };
 }
 
-export default async function TripsPage() {
+export default async function TripsPage({ searchParams }: PageProps<"/trips">) {
+  const { rated } = await searchParams;
   const { supabase, user } = await requireUser();
-  // Both queries go out together rather than one after the other.
-  const [{ data: profile }, { data }] = await Promise.all([
+  // These queries go out together rather than one after the other.
+  const [{ data: profile }, { data }, { data: rateRows }] = await Promise.all([
     supabase.from("profiles").select(PROFILE_FIELDS).eq("id", user.id).single(),
     supabase
       .from("trips")
@@ -41,7 +50,11 @@ export default async function TripsPage() {
       .neq("status", "cancelled")
       .gte("ride_time", listCutoff())
       .order("ride_time"),
+    // Missing until the 2026-12-10 ratings SQL is run; then no rating cards show.
+    supabase.rpc("rides_to_rate"),
   ]);
+  const toRate = dueForCard((rateRows ?? []) as RideToRate[]).slice(0, 3);
+  const ratedNotice = typeof rated === "string" ? RATED[rated] : undefined;
   if (!isProfileComplete(profile)) redirect("/profile?next=/trips");
   const trips = (data ?? []) as Trip[];
   const openIds = trips.filter((t) => t.status === "open").map((t) => t.id);
@@ -75,6 +88,10 @@ export default async function TripsPage() {
       />
       <main className="flex-1 space-y-4 px-4 py-6">
         <InstallPrompt />
+        {ratedNotice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{ratedNotice}</p>}
+        {toRate.map((r) => (
+          <RateRideCard key={r.request_id} ride={r} />
+        ))}
         <NotificationsPrompt />
         {trips.length === 0 && (
           <div className="card space-y-4">

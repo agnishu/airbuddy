@@ -14,6 +14,10 @@ const KNOWN: [RegExp, string][] = [
   [/plan not found/i, "That plan was replaced by a newer one."],
   [/you are not booking this ride/i, "The other rider is booking this ride."],
   [/duplicate key|unique constraint/i, "You've already asked this rider."],
+  [/ride not found/i, "This ride can't be rated. It may have been cancelled."],
+  [/you can rate after the ride/i, "You can rate this ride once the pickup time has passed."],
+  [/too late to rate/i, "Ratings close 7 days after the ride."],
+  [/already rated/i, "You've already rated this ride."],
   [/sign in first|jwt|not authenticated/i, "Please sign in again."],
 ];
 
@@ -27,6 +31,9 @@ const PLAIN = [
   /up to \d+ upcoming trips/i,
   /added a lot of trips today/i,
   /up to \d+ days ahead/i,
+  /choose if you shared the ride/i,
+  /choose thumbs up or down/i,
+  /keep the note under 500 characters/i,
 ];
 
 export function friendlyError(message: string | null | undefined): string {
