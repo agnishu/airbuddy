@@ -19,6 +19,8 @@ import { BoardingPass, VerifiedBadge } from "./BoardingPass";
 import { IdVerifiedBadge, IdVerifyCard } from "@/components/IdVerify";
 import { ekycConfigured } from "@/lib/ekyc";
 import { startIdCheck } from "../../profile/verify-id/actions";
+import { RatingLine } from "@/components/Ratings";
+import type { RatingStats } from "@/lib/ratings";
 
 type Request = {
   id: string;
@@ -72,6 +74,11 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   // The photo is optional at sign-up, so riders without one are asked for it here, with the boarding pass.
   const needsPhoto = !me?.photo_url && trip.status !== "cancelled";
   const matches = (matchRows ?? []) as Match[];
+  // Ratings of matched riders with at least 2; missing until the 2026-12-10 ratings SQL is run.
+  const { data: ratingRows } = matches.length
+    ? await supabase.rpc("trip_ratings", { p_trip_ids: matches.map((m) => m.trip_id) })
+    : { data: [] };
+  const ratings = new Map(((ratingRows ?? []) as (RatingStats & { trip_id: string })[]).map((r) => [r.trip_id, r]));
   const requests = ((requestRows ?? []) as Request[]).map((r) => ({ ...r, status: effectiveStatus(r) }));
   const requestFor = (otherTripId: string) =>
     requests.find((r) => r.from_trip_id === otherTripId || r.to_trip_id === otherTripId);
@@ -216,6 +223,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                       </p>
                       {m ? (
                         <>
+                          <RatingLine stats={ratings.get(m.trip_id)} />
                           <p className="text-slate-600">
                             {m.area} · {m.distance_band}
                           </p>
@@ -286,6 +294,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                         {!m.photo_url && <NoPhotoTag />}
                         {m.flight_checked === false && <FlightNotCheckedTag />}
                       </p>
+                      <RatingLine stats={ratings.get(m.trip_id)} />
                       <p className="text-slate-600">
                         {m.area} · {m.distance_band}
                       </p>

@@ -46,6 +46,10 @@ export default function PrivacyPage() {
           and keep only the date you were verified. We never store your Aadhaar number, date of birth, address, photo or the document.
         </li>
         <li>
+          <strong>Ride ratings</strong> you give and get after a shared ride: whether you shared it, thumbs up or down, tags and an
+          optional note. Notes are read only by Airbuddy, to keep rides reliable and safe.
+        </li>
+        <li>
           <strong>Alerts</strong>: your browser&apos;s notification address, if you turn alerts on.
         </li>
         <li>
@@ -62,7 +66,8 @@ export default function PrivacyPage() {
       <h2>What other riders see</h2>
       <p>
         Only your first name, photo, area, a rough distance (under 1 km, 1 to 2 km or 2 to 5 km, worked out from a rounded location),
-        how far apart your times are, your party size, and whether your boarding pass and ID are verified. Never your address, surname, phone
+        how far apart your times are, your party size, whether your boarding pass and ID are verified, and, once you have 2 or more
+        ratings, how many rides you&apos;ve shared, your thumbs-up count and top tags (never who rated you, or any notes). Never your address, surname, phone
         number, email or gender.
       </p>
 
@@ -70,7 +75,7 @@ export default function PrivacyPage() {
       <ul className="list-disc space-y-1 pl-5">
         <li>Trips and chats: deleted 7 days after you travel, unless linked to a safety report.</li>
         <li>Login code records: 7 days. Error logs: 30 days. Usage counts: up to 2 years, with no personal details.</li>
-        <li>Your profile: until you delete your account.</li>
+        <li>Your profile and ratings: until you delete your account.</li>
         <li>
           After you delete your account: everything is removed at once, except a minimal record (mobile number, email, name, sign-up and
           deletion dates, and how many reports were made against the account), which India&apos;s IT Rules, 2021 ask us to keep for 180

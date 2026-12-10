@@ -17,6 +17,8 @@ import { ShareTrip, type ShareDetails } from "./ShareTrip";
 import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/FlightChange";
 import { reinstateMatch } from "../../trips/actions";
 import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
+import { RateRideCard } from "@/components/Ratings";
+import type { RideToRate } from "@/lib/ratings";
 
 type Details = {
   status: RequestStatus;
@@ -64,13 +66,16 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
   if (!details) notFound();
 
   const open = details.status === "accepted" || details.status === "confirmed";
-  const [{ data: booking }, { data: changesData }] = await Promise.all([
+  const [{ data: booking }, { data: changesData }, { data: rateRows }] = await Promise.all([
     details.status === "confirmed"
       ? supabase.rpc("booking_details", { p_request_id: id }).single<BookingDetails>()
       : Promise.resolve({ data: null }),
     // Missing until the 2026-12-07 flight changes SQL is run; then nothing about flight changes is shown.
     supabase.rpc("flight_changes", { p_trip: details.my_trip_id }),
+    // After pickup, a confirmed ride can be rated. Missing until the 2026-12-10 ratings SQL is run.
+    details.status === "confirmed" ? supabase.rpc("rides_to_rate") : Promise.resolve({ data: [] }),
   ]);
+  const toRate = ((rateRows ?? []) as RideToRate[]).find((r) => r.request_id === id);
   const changes = (changesData ?? null) as FlightChanges | null;
   const myBadge = changes ? flightBadge(changes) : null;
   const partnerChange = partnersToMention(changes).find((p) => p.request_id === id);
@@ -160,6 +165,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
                 </p>
               ) : null}
             </div>
+            {toRate && <RateRideCard ride={toRate} />}
             <SafetyNote name={details.partner_first_name} hasPhoto={!!details.partner_photo_url} details={shareDetails} />
             {booking && (
               <Booking

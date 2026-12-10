@@ -39,6 +39,17 @@ type ReportRow = {
 };
 type ChatLine = { request_id: string; sender_id: string; kind: string; body: string; created_at: string };
 type PausedRow = { id: string; full_name: string };
+type RatingRow = {
+  id: string;
+  shared: "yes" | "no" | "no_show";
+  thumbs_up: boolean | null;
+  tags: string[];
+  comment: string | null;
+  ride_at: string;
+  rated_id: string;
+  rater: { full_name: string } | null;
+  rated: { full_name: string } | null;
+};
 
 const ist = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const when = (iso: string | null) => (iso ? ist.format(new Date(iso)) : "never");
@@ -164,6 +175,21 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     db.rpc("admin_job_status"),
     db.from("profiles").select("id, full_name").eq("paused", true).order("full_name").limit(100),
   ]);
+
+  // Ride ratings in the last 30 days. Fails quietly (section says so) until the 2026-12-10 ratings SQL is run.
+  const { data: ratingData, error: ratingError } = await db
+    .from("ride_ratings")
+    .select("id, shared, thumbs_up, tags, comment, ride_at, rated_id, rater:profiles!ride_ratings_rater_id_fkey(full_name), rated:profiles!ride_ratings_rated_id_fkey(full_name)")
+    .gte("created_at", ago(24 * 30))
+    .order("created_at", { ascending: false })
+    .limit(500);
+  const ratingRows = (ratingData ?? []) as unknown as RatingRow[];
+  const noShows = ratingRows.filter((r) => r.shared === "no_show");
+  const noShowCount = new Map<string, number>();
+  for (const r of noShows) noShowCount.set(r.rated_id, (noShowCount.get(r.rated_id) ?? 0) + 1);
+  // Thumbs down and any note, newest first: these are what the admin should read.
+  const toRead = ratingRows.filter((r) => r.shared !== "no_show" && (r.thumbs_up === false || r.comment)).slice(0, 50);
+  const firstName = (p: { full_name: string } | null) => p?.full_name?.split(" ")[0] || "Deleted account";
 
   const { get } = sumStats((stats.data ?? []) as StatRow[], now);
   const config = checkConfig(process.env, { otpProvider, limits });
@@ -465,6 +491,70 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                 ))}
               </ul>
             </details>
+          )}
+        </Section>
+
+        <Section id="ratings" title="Ride ratings, last 30 days">
+          {ratingError ? (
+            <p className="text-sm text-slate-500">Run the 2026-12-10 ride ratings SQL in Supabase to start collecting ratings.</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-4 gap-2 text-center">
+                {[
+                  { n: ratingRows.filter((r) => r.shared === "yes").length, label: "shared" },
+                  { n: ratingRows.filter((r) => r.thumbs_up === true).length, label: "👍" },
+                  { n: ratingRows.filter((r) => r.thumbs_up === false).length, label: "👎" },
+                  { n: noShows.length, label: "no-shows" },
+                ].map((c) => (
+                  <div key={c.label} className="card px-2 py-3">
+                    <p className="text-xl font-semibold tabular-nums">{c.n}</p>
+                    <p className="text-xs text-slate-600">{c.label}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="text-sm text-slate-500">
+                {ratingRows.filter((r) => r.shared === "no").length} said they didn&apos;t ride together. Notes are private: riders never see them.
+              </p>
+              {noShows.length > 0 && (
+                <div className="card space-y-2 text-sm" data-testid="no-shows">
+                  <p className="font-medium">Didn&apos;t show up</p>
+                  <ul className="divide-y divide-slate-100">
+                    {noShows.map((r) => (
+                      <li key={r.id} className="space-y-0.5 py-2">
+                        <p>
+                          <span className="font-medium">{r.rated?.full_name || "Deleted account"}</span> didn&apos;t show up for {firstName(r.rater)}
+                          {(noShowCount.get(r.rated_id) ?? 0) > 1 && (
+                            <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+                              {noShowCount.get(r.rated_id)} times
+                            </span>
+                          )}
+                        </p>
+                        {r.comment && <p className="whitespace-pre-wrap break-words text-slate-700">&ldquo;{r.comment}&rdquo;</p>}
+                        <p className="text-xs text-slate-500">Ride {when(r.ride_at)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {toRead.length > 0 && (
+                <div className="card space-y-2 text-sm" data-testid="rating-notes">
+                  <p className="font-medium">Thumbs down and notes</p>
+                  <ul className="divide-y divide-slate-100">
+                    {toRead.map((r) => (
+                      <li key={r.id} className="space-y-0.5 py-2">
+                        <p>
+                          {r.shared === "no" ? "Didn't ride: " : r.thumbs_up ? "👍 " : "👎 "}
+                          <span className="font-medium">{r.rated?.full_name || "Deleted account"}</span>, from {firstName(r.rater)}
+                          {r.tags.length > 0 && <span className="text-slate-500"> · {r.tags.join(", ")}</span>}
+                        </p>
+                        {r.comment && <p className="whitespace-pre-wrap break-words text-slate-700">&ldquo;{r.comment}&rdquo;</p>}
+                        <p className="text-xs text-slate-500">Ride {when(r.ride_at)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
           )}
         </Section>
 
