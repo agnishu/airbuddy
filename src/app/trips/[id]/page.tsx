@@ -341,6 +341,11 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
             keepLabel="Keep trip"
           />
         )}
+
+        {/* The header arrow is easy to miss, so a plain way back sits at the end of the page too. */}
+        <Link href="/trips" className="block w-full py-3 text-center text-sm font-medium text-sky-700">
+          ← Back to your trips
+        </Link>
       </main>
     </>
   );

@@ -58,8 +58,10 @@ test.describe("Adding a trip", () => {
     await expect(page.getByText("7:45", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
 
+    // Both the header arrow and the link at the end of the page lead back to Your trips.
+    await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute("href", "/trips");
     // It shows on Your trips with its status.
-    await page.getByRole("link", { name: "Back" }).click();
+    await page.getByRole("link", { name: "Back to your trips" }).click();
     await expect(page).toHaveURL(/\/trips$/);
     await expect(page.getByText("Searching")).toBeVisible();
     await expect(page.getByRole("link", { name: /HAL 2nd Stage → BLR/ }).getByText("7:45", { exact: true })).toBeVisible();
