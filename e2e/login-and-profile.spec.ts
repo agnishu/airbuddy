@@ -181,3 +181,40 @@ test.describe("Profile", () => {
 
 // Keeps the stand-in code in one place if it ever changes.
 test("the stand-in SMS code is six digits", () => expect(OTP_CODE).toMatch(/^\d{6}$/));
+
+test.describe("Ads", () => {
+  test("a visit from a tagged ad link is counted, and the sign-up is credited to that ad", async ({ browser }) => {
+    const { page, errors, context } = await newPhoneSession(browser);
+    const adName = `e2e-poster-${Date.now()}`;
+    await page.goto(`/?utm_source=ig&utm_medium=paid_social&utm_campaign=blr_test&utm_content=${adName}`);
+    await expect(page.getByRole("heading", { name: /Split your airport cab/ })).toBeVisible();
+    await expect.poll(async () => (await admin().from("ad_landings").select("id").eq("content", adName)).data?.length ?? 0).toBe(1);
+    // Reloading the same tagged link doesn't count a second visit.
+    await page.goto(`/?utm_source=ig&utm_content=${adName}`);
+    await page.waitForTimeout(500);
+    expect((await admin().from("ad_landings").select("id").eq("content", adName)).data?.length).toBe(1);
+
+    await logIn(page, newPhone());
+    await setUpProfile(page, { name: "Meera Ad", gender: "Woman", photo: false });
+    const { data } = await admin().from("signup_sources").select("source, medium, campaign, content").eq("content", adName);
+    expect(data).toEqual([{ source: "ig", medium: "paid_social", campaign: "blr_test", content: adName }]);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  test("inside Instagram's own browser, login offers phone only and suggests Chrome for Google", async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 412, height: 915 },
+      isMobile: true,
+      hasTouch: true,
+      userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 Instagram 360.0.0.0 Android",
+    });
+    const page = await context.newPage();
+    await page.goto("/login");
+    await expect(page.getByTestId("in-app-browser-note")).toContainText("You're in Instagram's browser");
+    await expect(page.getByRole("button", { name: "Open in Chrome" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
+    await expect(page.getByLabel("Mobile number")).toBeVisible();
+    await context.close();
+  });
+});

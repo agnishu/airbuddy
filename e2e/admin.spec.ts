@@ -36,6 +36,10 @@ test("a rider reports a problem, and only the admin sees it on the dashboard", a
   await expect(card).not.toContainText("Rao");
 
   // Usage counts the two sign-ups, and the settings check never shows a value.
+  // Visitors and ads: without a Vercel token it says how to switch visits on; the ads table is always there.
+  await expect(admin.page.getByText("Website visits from Vercel Analytics show here once VERCEL_ANALYTICS_TOKEN is added")).toBeVisible();
+  await expect(admin.page.getByTestId("ad-stats")).toContainText("Ads, last 30 days");
+
   const signups = admin.page.getByRole("row", { name: /Sign-ups/ });
   expect(Number(await signups.getByRole("cell").nth(1).textContent())).toBeGreaterThanOrEqual(2);
   await expect(admin.page.getByRole("heading", { name: "Settings check" })).toBeVisible();

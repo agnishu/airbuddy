@@ -60,8 +60,13 @@ export default function PrivacyPage() {
           <strong>Page visit counts</strong>: which pages are opened, with rough country, device and browser type, through Vercel Web
           Analytics. It uses no cookies and doesn&apos;t identify you.
         </li>
+        <li>
+          <strong>Which ad brought you</strong>: if you arrive from one of our ads, a cookie keeps the ad&apos;s campaign tags (not who you
+          are) for 30 days, and if you sign up we save those tags with your account so we know which ads work. They are deleted with
+          your account.
+        </li>
       </ul>
-      <p>We don&apos;t show ads, and we never sell your data.</p>
+      <p>We don&apos;t show ads inside Airbuddy, and we never sell your data.</p>
 
       <h2>What other riders see</h2>
       <p>
