@@ -12,6 +12,8 @@ import { isProviderConfigured, OTP_PROVIDERS, type OtpProvider } from "@/lib/otp
 import { currentOtpProvider } from "@/lib/otpSettings";
 import { LIMITS, sourceNote, type LimitName, type ResolvedLimit } from "@/lib/limits";
 import { getAllLimits } from "@/lib/limitSettings";
+import { adStats, sourceLabel, type AdRow } from "@/lib/adSource";
+import { getSiteVisits, visitTotals } from "@/lib/siteVisits";
 import { reviewReports, setFeedbackStatus, setLimit, setOtpProvider } from "./actions";
 
 export const metadata: Metadata = { title: "Admin · Airbuddy", robots: { index: false } };
@@ -189,6 +191,16 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   for (const r of noShows) noShowCount.set(r.rated_id, (noShowCount.get(r.rated_id) ?? 0) + 1);
   // Thumbs down and any note, newest first: these are what the admin should read.
   const toRead = ratingRows.filter((r) => r.shared !== "no_show" && (r.thumbs_up === false || r.comment)).slice(0, 50);
+  // Visitors (Vercel Web Analytics) and which ads brought visits and sign-ups (counted by the app).
+  const [siteVisits, adLandings, adSignups] = await Promise.all([
+    getSiteVisits(),
+    db.from("ad_landings").select("source, campaign, content").gte("created_at", ago(24 * 30)).limit(20000),
+    db.from("signup_sources").select("source, campaign, content").gte("created_at", ago(24 * 30)).limit(20000),
+  ]);
+  const adsReady = !adLandings.error && !adSignups.error;
+  const ads = adsReady ? adStats((adLandings.data ?? []) as AdRow[], (adSignups.data ?? []) as AdRow[]) : [];
+  const adSignupTotal = ads.reduce((t, a) => t + a.signups, 0);
+  const visitTotal = siteVisits.status === "ok" ? visitTotals(siteVisits.days) : null;
   const firstName = (p: { full_name: string } | null) => p?.full_name?.split(" ")[0] || "Deleted account";
 
   const { get } = sumStats((stats.data ?? []) as StatRow[], now);
@@ -341,6 +353,115 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
             </table>
           </div>
           <p className="text-sm text-slate-500">Counted from 3 December 2026, when this dashboard was added. Days are India time.</p>
+        </Section>
+
+        <Section id="visitors" title="Visitors and ads">
+          {siteVisits.status === "off" && (
+            <p className="card text-sm text-slate-600">
+              Website visits from Vercel Analytics show here once VERCEL_ANALYTICS_TOKEN is added in Vercel (a Vercel access token, then redeploy).
+            </p>
+          )}
+          {siteVisits.status === "error" && <p className="card bg-amber-50 text-sm text-amber-900">Couldn&apos;t load website visits: {siteVisits.message}</p>}
+          {siteVisits.status === "ok" && visitTotal && (
+            <>
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: "today", t: visitTotal.today },
+                  { label: "7 days", t: visitTotal.week },
+                  { label: `${siteVisits.days.length} days`, t: visitTotal.month },
+                ].map(({ label, t }) => (
+                  <div key={label} className="card">
+                    <p className="text-2xl font-semibold tabular-nums">{t.visitors.toLocaleString("en-IN")}</p>
+                    <p className="text-sm text-slate-600">visitors, {label}</p>
+                    <p className="text-xs text-slate-500">{t.pageviews.toLocaleString("en-IN")} pages</p>
+                  </div>
+                ))}
+              </div>
+              {visitTotal.week.visitors > 0 && (
+                <p className="text-sm text-slate-600">
+                  {get("signups").week} sign-ups from {visitTotal.week.visitors.toLocaleString("en-IN")} visitors in 7 days (
+                  {Math.round((get("signups").week / visitTotal.week.visitors) * 1000) / 10}%).
+                </p>
+              )}
+              <details className="card">
+                <summary className="cursor-pointer text-sm font-medium text-slate-700">Visitors by day</summary>
+                <table className="mt-3 w-full text-sm">
+                  <thead className="text-left text-slate-500">
+                    <tr>
+                      <th className="py-1 font-medium">Day</th>
+                      <th className="py-1 text-right font-medium">Visitors</th>
+                      <th className="py-1 text-right font-medium">Pages</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {[...siteVisits.days].reverse().map((d) => (
+                      <tr key={d.day}>
+                        <td className="py-1">{new Date(`${d.day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</td>
+                        <td className="py-1 text-right tabular-nums">{d.visitors}</td>
+                        <td className="py-1 text-right tabular-nums">{d.pageviews}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
+              {siteVisits.referrers.length > 0 && (
+                <div className="card space-y-1">
+                  <p className="text-sm font-medium text-slate-700">Where visitors came from, {siteVisits.days.length} days</p>
+                  <ul className="text-sm">
+                    {siteVisits.referrers.map((r) => (
+                      <li key={r.host} className="flex justify-between gap-2">
+                        <span className="break-all">{r.host}</span>
+                        <span className="tabular-nums text-slate-600">{r.visitors}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p className="text-xs text-slate-500">From Vercel Web Analytics, updated every few minutes. Vercel&apos;s days run from 5:30 AM India time.</p>
+            </>
+          )}
+
+          <div className="card space-y-2" data-testid="ad-stats">
+            <p className="font-medium">Ads, last 30 days</p>
+            {!adsReady ? (
+              <p className="text-sm text-slate-600">Run the ad tracking SQL in Supabase to start counting visits and sign-ups from ads.</p>
+            ) : ads.length === 0 ? (
+              <p className="text-sm text-slate-600">No visits from tagged ad links yet. Links with utm_source=… are counted here.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="text-left text-slate-500">
+                  <tr>
+                    <th className="py-1 font-medium">Ad</th>
+                    <th className="py-1 text-right font-medium">Visits</th>
+                    <th className="py-1 text-right font-medium">Sign-ups</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {ads.map((a) => (
+                    <tr key={`${a.source}|${a.campaign}|${a.content}`}>
+                      <td className="py-1 pr-2">
+                        <span className="block break-all">{a.content ?? a.campaign ?? "(no ad name)"}</span>
+                        <span className="block text-xs text-slate-500">
+                          {[sourceLabel(a.source), a.content ? a.campaign : null].filter(Boolean).join(" · ")}
+                        </span>
+                      </td>
+                      <td className="py-1 text-right tabular-nums">{a.visits}</td>
+                      <td className="py-1 text-right tabular-nums">
+                        {a.signups}
+                        {a.visits > 0 && a.signups > 0 && <span className="block text-xs text-slate-500">{Math.round((a.signups / a.visits) * 100)}%</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {adsReady && (
+              <p className="text-xs text-slate-500">
+                {adSignupTotal} of {get("signups").month} sign-ups in 30 days came from an ad. A visit counts once per phone; a sign-up is credited to the first ad tapped
+                in the 30 days before it. Cost per sign-up = what Ads Manager says you spent on an ad ÷ its sign-ups.
+              </p>
+            )}
+          </div>
         </Section>
 
         <Section id="limits" title="Limits and costs">

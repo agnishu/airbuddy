@@ -129,6 +129,8 @@ export function checkConfig(
     add("Site", "NEXT_PUBLIC_GRIEVANCE_OFFICER", "warn", "Not set. India's IT Rules require the Grievance Officer's name on the Contact page.");
   if (!has(env, "NEXT_PUBLIC_UPI_ID")) add("Site", "NEXT_PUBLIC_UPI_ID", "warn", "Not set, so the donation card is hidden.");
   if (!has(env, "NEXT_PUBLIC_OLA_XAPP_TOKEN")) add("Site", "NEXT_PUBLIC_OLA_XAPP_TOKEN", "ok", "Not set, so only the Uber button shows. Fine until Ola gives a partner token.");
+  if (has(env, "VERCEL_ANALYTICS_TOKEN")) add("Site", "VERCEL_ANALYTICS_TOKEN", "ok", "Set. Website visits show under Visitors and ads.");
+  else add("Site", "VERCEL_ANALYTICS_TOKEN", "ok", "Not set, so website visits from Vercel Analytics don't show here. Ad visits and sign-ups are still counted.");
 
   const order: Record<CheckStatus, number> = { error: 0, warn: 1, ok: 2 };
   return checks.sort((a, b) => order[a.status] - order[b.status]);

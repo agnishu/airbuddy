@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
+import { inAppBrowser } from "@/lib/adSource";
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
 type Platform = "ios" | "android" | null;
@@ -20,6 +21,8 @@ const ASK_AGAIN_MS = 3 * 24 * 3_600_000;
 
 function platform(): Platform {
   const ua = navigator.userAgent;
+  // Instagram's or Facebook's own browser can't add to the Home Screen; the login page suggests Chrome or Safari instead.
+  if (inAppBrowser(ua)) return null;
   if (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "ios";
   if (/Android/i.test(ua)) return "android";
   return null;

@@ -1,7 +1,9 @@
 "use server";
 
 import { after } from "next/server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { AD_COOKIE, decodeAdSource } from "@/lib/adSource";
 import { deliverPending } from "@/lib/push";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
 import { logError } from "@/lib/errorLog";
@@ -35,8 +37,20 @@ export async function saveProfile(formData: FormData) {
   if (!current?.terms_accepted_at) {
     const { error: termsError } = await supabase.rpc("accept_terms");
     if (termsError) back("1");
+    await creditAd(user.id);
   }
   redirect(safeNext(next));
+}
+
+/** Sign-up finished: if they came from a tagged ad link, save which ad, for the admin page. */
+async function creditAd(userId: string) {
+  const store = await cookies();
+  const ad = decodeAdSource(store.get(AD_COOKIE)?.value);
+  if (!ad) return;
+  store.delete(AD_COOKIE);
+  // Never blocks sign-up: if the table isn't there yet (SQL not run), the visit just isn't credited.
+  const { error } = await createServiceClient().from("signup_sources").upsert({ user_id: userId, ...ad }, { onConflict: "user_id", ignoreDuplicates: true });
+  if (error && error.code !== "42P01" && error.code !== "PGRST205") await logError("[profile] couldn't save which ad brought this sign-up:", error.message);
 }
 
 export async function signOut() {

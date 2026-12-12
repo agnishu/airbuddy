@@ -1,8 +1,13 @@
+import { headers } from "next/headers";
+import { inAppBrowser } from "@/lib/adSource";
 import { GoogleSignIn } from "./GoogleSignIn";
+import { InAppBrowserNote } from "./InAppBrowserNote";
 import { PhoneLogin } from "./PhoneLogin";
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const { next, error } = await searchParams;
+  const [{ next, error }, h] = await Promise.all([searchParams, headers()]);
+  // Google blocks its sign-in inside Instagram's and Facebook's own browsers, so don't offer it there.
+  const inApp = inAppBrowser(h.get("user-agent"));
   const safeNext = typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/trips";
   return (
     <main className="flex flex-1 flex-col justify-center px-6 py-10">
@@ -21,7 +26,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         or
         <span className="h-px flex-1 bg-slate-200" />
       </div>
-      <GoogleSignIn next={safeNext} />
+      {inApp ? <InAppBrowserNote app={inApp.app} android={inApp.android} /> : <GoogleSignIn next={safeNext} />}
       <p className="mt-6 text-xs text-slate-500">You must be 18 or older to use Airbuddy.</p>
     </main>
   );
