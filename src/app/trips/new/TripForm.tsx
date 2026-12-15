@@ -6,6 +6,7 @@ import { looksLikeFlightNumber, normalizeFlightNumber, suggestedLeaveBy, type Di
 import { createTrip } from "../actions";
 import { AddressInput, type ChosenAddress } from "./AddressInput";
 import { AirportPicker } from "./AirportPicker";
+import { AirportRiderCount } from "./AirportRiderCount";
 import { SafetyNote } from "@/components/SafetyNote";
 import { BigTime } from "@/components/BigTime";
 import { LeaveTimePicker, toLocalInput } from "./LeaveTimePicker";
@@ -58,6 +59,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const flight = legIndex === null ? undefined : flights?.[legIndex];
   const flightEnd = flight ? (toAirport ? flight.departure : flight.arrival) : null;
   const showLegChoice = !!flights && flights.length > 1 && (!flight || pickingLeg);
+  // The airport this trip is at, once known: from the looked-up flight, or picked by hand.
+  const knownAirport = manual ? manualAirport : !showLegChoice ? flightEnd?.iata : undefined;
 
   /**
    * Once the flight is settled, take the rider to the next thing to fill in: the address box, or
@@ -419,6 +422,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
             </label>
           </div>
         )}
+
+        {knownAirport && <AirportRiderCount airport={knownAirport} direction={direction} />}
       </section>
 
       <AddressInput label={toAirport ? "Pickup address" : "Drop-off address"} value={address} onChange={setAddress} />

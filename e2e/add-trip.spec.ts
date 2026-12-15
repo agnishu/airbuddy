@@ -167,3 +167,33 @@ test.describe("Adding a trip", () => {
   });
 });
 
+
+test.describe("Riders at the airport", () => {
+  /** Opens the hand-typed flight form and picks Port Blair (IXZ), an airport no other test uses. */
+  async function pickPortBlair(page: import("@playwright/test").Page) {
+    await openNewTrip(page);
+    await page.getByLabel("Departure date").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("QP 1234");
+    await page.getByRole("button", { name: "Enter details by hand" }).click();
+    await page.getByLabel("Departure airport").fill("Port Blair");
+    await page.getByRole("button", { name: /IXZ/ }).first().click();
+  }
+
+  test("once the airport is known, riders see how many others are looking there", async ({ rider }) => {
+    const first = await rider({ name: "Meera Nair", gender: "Woman" });
+    await pickPortBlair(first.page);
+    const count = first.page.getByTestId("airport-rider-count");
+    await expect(count).toHaveText("No one is looking for a ride to IXZ yet. Be the first!");
+    await first.page.getByLabel("Departure time").fill(`${tomorrow()}T14:00`);
+    await chooseAddress(first.page, "Malleshwaram", "Sampige Road");
+    await first.page.getByRole("button", { name: "Find ride buddies" }).click();
+    await tickSafetyNote(first.page);
+    await expect(first.page.getByText("QP1234 · IXZ")).toBeVisible();
+
+    // Anyone going to the same airport counts, wherever they live and whenever they fly.
+    const second = await rider({ name: "Arjun Das" });
+    await pickPortBlair(second.page);
+    await expect(second.page.getByTestId("airport-rider-count")).toHaveText("1 person is looking for a ride buddy to IXZ.");
+    expect(second.errors).toEqual([]);
+  });
+});
