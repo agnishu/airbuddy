@@ -9,12 +9,13 @@ import { airportLabel } from "@/lib/airportCity";
 import { needsBiggerCar } from "@/lib/party";
 import { BiggerCarNote, PartyIcons } from "@/components/Party";
 import { requireUser } from "@/lib/supabase/server";
-import type { Match, RequestStatus, Trip } from "@/lib/types";
+import type { Match, OtherRide, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, reinstateMatch, requestMatch, respondToRequest, takeSuggestedTime } from "../actions";
 import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
 import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/FlightChange";
 import { Avatar, FlightNotCheckedTag, NoPhotoTag, PassNotVerifiedTag } from "@/components/Avatar";
 import { AddPhoto } from "./AddPhoto";
+import { OutsideFiltersAsk } from "./OutsideFiltersAsk";
 import { BoardingPass, VerifiedBadge } from "./BoardingPass";
 import { IdVerifiedBadge, IdVerifyCard } from "@/components/IdVerify";
 import { ekycConfigured } from "@/lib/ekyc";
@@ -56,7 +57,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
 
   // Fails quietly until the 2026-12-08 ID verification SQL is run.
   const idCheckQuery = supabase.from("profiles").select("id_verified_at").eq("id", user.id).maybeSingle<{ id_verified_at: string | null }>();
-  const [{ data: matchRows }, { data: requestRows }, { data: me }, { data: changesData }] = await Promise.all([
+  const [{ data: matchRows }, { data: requestRows }, { data: me }, { data: changesData }, { data: otherRows }] = await Promise.all([
     trip.status === "open" ? supabase.rpc("find_matches", { p_trip_id: id }) : Promise.resolve({ data: [] }),
     supabase
       .from("match_requests")
@@ -66,6 +67,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     supabase.from("profiles").select("photo_url").eq("id", user.id).single<{ photo_url: string | null }>(),
     // Missing until the 2026-12-07 flight changes SQL is run; then nothing about changes is shown.
     supabase.rpc("flight_changes", { p_trip: id }),
+    // Rides outside this rider's own filters. Missing until the 2026-12-15 other rides SQL is run; then none are shown.
+    trip.status === "open" ? supabase.rpc("find_other_rides", { p_trip_id: id }) : Promise.resolve({ data: [] }),
   ]);
   const { data: idCheck } = await idCheckQuery;
   const changes = (changesData ?? null) as FlightChanges | null;
@@ -73,10 +76,13 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const buddyNotes = partnersToMention(changes);
   // The photo is optional at sign-up, so riders without one are asked for it here, with the boarding pass.
   const needsPhoto = !me?.photo_url && trip.status !== "cancelled";
-  const matches = (matchRows ?? []) as Match[];
+  const others = (otherRows ?? []) as OtherRide[];
+  // Riders who asked you despite their own same-gender setting count as matches here, so you see who they are.
+  const matches = [...((matchRows ?? []) as Match[]), ...others.filter((o) => !o.not_same_gender && !o.not_verified)];
+  const outside = others.filter((o) => o.not_same_gender || o.not_verified);
   // Ratings of matched riders with at least 2; missing until the 2026-12-10 ratings SQL is run.
-  const { data: ratingRows } = matches.length
-    ? await supabase.rpc("trip_ratings", { p_trip_ids: matches.map((m) => m.trip_id) })
+  const { data: ratingRows } = matches.length + outside.length
+    ? await supabase.rpc("trip_ratings", { p_trip_ids: [...matches, ...outside].map((m) => m.trip_id) })
     : { data: [] };
   const ratings = new Map(((ratingRows ?? []) as (RatingStats & { trip_id: string })[]).map((r) => [r.trip_id, r]));
   const requests = ((requestRows ?? []) as Request[]).map((r) => ({ ...r, status: effectiveStatus(r) }));
@@ -93,6 +99,11 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const pendingFromThem = new Set(incoming.map((r) => r.from_trip_id));
   // Riders who already asked you appear once, in the requests section with Accept and Decline.
   const listed = matches.filter((m) => !pendingFromThem.has(m.trip_id));
+  const outsideListed = outside.filter((m) => !pendingFromThem.has(m.trip_id));
+  const myFilters = [
+    outside.some((o) => o.not_same_gender) && "riders of my gender only",
+    outside.some((o) => o.not_verified) && "verified riders only",
+  ].filter(Boolean) as string[];
   const windowStart = new Date(new Date(trip.ride_time).getTime() - 60 * 60_000).toISOString();
   const windowEnd = new Date(new Date(trip.ride_time).getTime() + 60 * 60_000).toISOString();
 
@@ -208,7 +219,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           <section className="space-y-2">
             <h2 className="font-semibold">{incoming.length === 1 ? "Someone wants to share with you" : "Riders who want to share with you"}</h2>
             {incoming.map((r) => {
-              const m = matches.find((x) => x.trip_id === r.from_trip_id);
+              const m = matches.find((x) => x.trip_id === r.from_trip_id) ?? outside.find((x) => x.trip_id === r.from_trip_id);
               return (
                 <div key={r.id} className="card space-y-3 border-amber-300">
                   <div className="flex items-center gap-3">
@@ -320,6 +331,55 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                 </Fragment>
               );
             })}
+
+            {outsideListed.length > 0 && (
+              <div className="space-y-2 pt-4">
+                <h3 className="font-semibold">Other rides available</h3>
+                <p className="text-sm text-slate-600">
+                  These riders aren&apos;t based on your filters ({myFilters.join(", ")}), but they&apos;re going your way at about the same time.
+                </p>
+                {outsideListed.map((m) => {
+                  const req = requestFor(m.trip_id);
+                  const reasons = [m.not_verified && "isn't verified yet", m.not_same_gender && "isn't the same gender as you"].filter(Boolean) as string[];
+                  return (
+                    <div key={m.trip_id} className="card space-y-3 border-dashed">
+                      <div className="flex items-center gap-3">
+                        <Avatar src={m.photo_url} name={m.first_name} />
+                        <div className="min-w-0 flex-1 text-sm">
+                          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-semibold">{m.first_name}</span>
+                            {m.id_verified && <IdVerifiedBadge small />}
+                            {m.boarding_pass_verified ? <VerifiedBadge small /> : <PassNotVerifiedTag />}
+                            {!m.photo_url && <NoPhotoTag />}
+                            {m.flight_checked === false && <FlightNotCheckedTag />}
+                            <OutsideFiltersTag />
+                          </p>
+                          <RatingLine stats={ratings.get(m.trip_id)} />
+                          <p className="text-slate-600">
+                            {m.area} · {m.distance_band}
+                          </p>
+                          <p className="text-slate-600">
+                            {timeGap(m.minutes_apart, toAirport)}
+                            {m.same_terminal && m.terminal ? ` · same terminal` : ""}
+                          </p>
+                          {m.seats != null && (
+                            <p className="mt-1">
+                              <PartyIcons seats={m.seats} bags={m.bags} />
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      {biggerCar(m) && <BiggerCarNote {...biggerCar(m)!} />}
+                      {req ? (
+                        <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} />
+                      ) : (
+                        <OutsideFiltersAsk action={requestMatch.bind(null, id, m.trip_id)} name={m.first_name} reasons={reasons} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
@@ -349,6 +409,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
       </main>
     </>
   );
+}
+
+function OutsideFiltersTag() {
+  return <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Not in your filters</span>;
 }
 
 /** Where your request to a match stands, in words. */

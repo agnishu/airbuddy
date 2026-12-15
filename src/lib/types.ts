@@ -37,4 +37,10 @@ export type Match = {
   id_verified?: boolean;
 };
 
+/** A ride outside the rider's own filters (find_other_rides). Both flags false: they asked you outside their own filter. */
+export type OtherRide = Match & {
+  not_same_gender: boolean;
+  not_verified: boolean;
+};
+
 export type RequestStatus = "pending" | "accepted" | "declined" | "expired" | "confirmed" | "cancelled";
