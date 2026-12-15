@@ -65,9 +65,10 @@ end $$;
 
 -- Request flow: Asha requests Bela, Bela accepts, Asha proposes a plan, Bela accepts it.
 select request_match('10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000b') as req \gset
--- Requests to non-matches are refused.
+-- Requests to non-matches are refused (Dev leaves 90 min later). Chetan is outside Asha's own
+-- same-gender filter, which she may choose to ask anyway (see other_rides_test.sql).
 do $$ begin
-  perform request_match('10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000c');
+  perform request_match('10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000d');
   raise exception 'FAILED: requested a non-match';
 exception when raise_exception then
   if sqlerrm like 'FAILED%' then raise; end if;

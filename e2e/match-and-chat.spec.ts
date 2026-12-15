@@ -191,6 +191,9 @@ test("a rider who asks for verified riders only sees riders whose boarding pass 
 
   // Bela hasn't verified her pass, so Asha doesn't see her, though Bela still sees Asha.
   await expect(asha.page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
+  // She still sees Bela at the end, as a ride outside her filters.
+  await expect(asha.page.getByText(/aren.t based on your filters \(verified riders only\)/)).toBeVisible();
+  await expect(asha.page.locator(".card", { hasText: "Bela" }).getByText("Not in your filters")).toBeVisible();
   await bela.page.reload();
   await expect(bela.page.getByRole("heading", { name: "1 match" })).toBeVisible();
   expect(asha.errors).toEqual([]);
