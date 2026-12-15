@@ -30,6 +30,18 @@ export async function getAddressAt(lat: number, lng: number) {
   return reverseGeocode(lat, lng);
 }
 
+/**
+ * How many other people are looking for a ride buddy at this airport, going this way.
+ * Only the airport and direction count, not address or time. Null if it can't be read.
+ */
+export async function airportRiderCount(airportIata: string, direction: Direction): Promise<number | null> {
+  const { supabase } = await requireUser();
+  if (!/^[A-Za-z]{3}$/.test(airportIata) || (direction !== "to_airport" && direction !== "from_airport")) return null;
+  const { data, error } = await supabase.rpc("airport_rider_count", { p_airport: airportIata.toUpperCase(), p_direction: direction });
+  if (error || typeof data !== "number") return null;
+  return data;
+}
+
 export type NewTrip = {
   direction: Direction;
   flightNumber: string;
