@@ -8,6 +8,7 @@ import { changeNote } from "@/lib/idCheck";
 import { deliverPending } from "@/lib/push";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
 import { startIdCheck } from "./actions";
+import { PendingButton } from "@/components/PendingButton";
 
 export const dynamic = "force-dynamic";
 
@@ -89,9 +90,9 @@ export default async function VerifyIdPage({ searchParams }: PageProps<"/profile
         {(outcome.kind === "stopped" || outcome.kind === "none" || outcome.kind === "pending") && (
           <form action={startIdCheck}>
             <input type="hidden" name="back" value={back} />
-            <button className={outcome.kind === "pending" ? "btn-secondary w-full" : "btn-primary w-full"}>
+            <PendingButton className={outcome.kind === "pending" ? "btn-secondary w-full" : "btn-primary w-full"}>
               {outcome.kind === "none" && !startError ? "Verify with DigiLocker" : "Start again"}
-            </button>
+            </PendingButton>
           </form>
         )}
 

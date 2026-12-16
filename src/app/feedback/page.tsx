@@ -3,6 +3,7 @@ import { Header } from "@/components/Header";
 import { FEEDBACK_KINDS, FEEDBACK_MAX } from "@/lib/feedback";
 import { requireUser } from "@/lib/supabase/server";
 import { sendFeedback } from "./actions";
+import { PendingButton } from "@/components/PendingButton";
 
 const errors: Record<string, string> = {
   kind: "Choose what it's about.",
@@ -76,7 +77,7 @@ export default async function FeedbackPage({ searchParams }: PageProps<"/feedbac
               For a safety issue with another rider, use the Safety button in your chat instead.
             </p>
           </div>
-          <button className="btn-primary w-full">Send</button>
+          <PendingButton pendingLabel="Sending…">Send</PendingButton>
         </form>
       </main>
     </>

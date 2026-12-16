@@ -17,6 +17,7 @@ import { PhotoWithNote } from "./PhotoWithNote";
 import { ProfileSetup } from "./ProfileSetup";
 import { RatingLine } from "@/components/Ratings";
 import { MIN_RATINGS_SHOWN, type RatingStats } from "@/lib/ratings";
+import { PendingButton } from "@/components/PendingButton";
 
 const genders = [
   { value: "female", label: "Woman" },
@@ -318,9 +319,9 @@ export default async function ProfilePage({
                 />
                 Yes, delete my account and everything in it.
               </label>
-              <button className="w-full rounded-xl bg-red-700 px-4 py-3 font-semibold text-white">
+              <PendingButton className="btn w-full bg-red-700 text-white" pendingLabel="Deleting…">
                 Delete my account
-              </button>
+              </PendingButton>
             </form>
           </details>
         )}

@@ -26,6 +26,8 @@ export type Message = {
   plan: Plan | null;
   plan_status: "proposed" | "accepted" | "superseded" | null;
   created_at: string;
+  /** Only on this phone: shown straight away while it saves ("sending"), or if saving failed. */
+  local?: "sending" | "failed";
 };
 
 const PLANNING_REPLIES = ["Hi! Happy to share.", "Where should we meet?", "What time works for you?", "Sounds good!"];
@@ -67,8 +69,12 @@ export function Chat({
   const [booker, setBooker] = useState<Plan["booker"]>("proposer");
   const [drops, setDrops] = useState("");
   const [askLocation, setAskLocation] = useState(false);
+  /** A plan being sent or accepted, so its button shows it was tapped. */
+  const [planBusy, setPlanBusy] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
+  /** Numbers messages shown before they're saved. */
+  const localCount = useRef(0);
   // Read once on load; quick replies don't need to change while the chat is open.
   const [rideDay] = useState(() => new Date(defaultTime).getTime() - Date.now() < RIDE_DAY_MS);
   const quickReplies = rideDay ? RIDE_DAY_REPLIES : PLANNING_REPLIES;
@@ -100,19 +106,42 @@ export function Chat({
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  async function send(body: string) {
-    const trimmed = body.trim();
+  /**
+   * Shows the message straight away, like WhatsApp, then saves it. If saving fails it stays on
+   * screen marked "Not sent" with a tap to try again.
+   */
+  async function send(body: string, retryId?: string) {
+    const trimmed = body.trim().slice(0, 1000);
     if (!trimmed) return;
     setError(null);
-    setText("");
+    if (!retryId) setText("");
+    const tempId = retryId ?? `local-${++localCount.current}`;
+    const draft: Message = {
+      id: tempId,
+      sender_id: userId,
+      kind: "text",
+      body: trimmed,
+      plan: null,
+      plan_status: null,
+      created_at: new Date().toISOString(),
+      local: "sending",
+    };
+    setMessages((prev) => [...prev.filter((m) => m.id !== tempId), draft]);
     const { data, error } = await supabase
       .from("messages")
-      .insert({ request_id: requestId, sender_id: userId, body: trimmed.slice(0, 1000) })
+      .insert({ request_id: requestId, sender_id: userId, body: trimmed })
       .select("id, sender_id, kind, body, plan, plan_status, created_at")
       .single<Message>();
-    if (error || !data) return setError("Message not sent. Try again.");
+    if (error || !data) {
+      setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...m, local: "failed" } : m)));
+      return;
+    }
     flushNotifications();
-    setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]));
+    // The live update may have brought the saved message in already.
+    setMessages((prev) => {
+      const rest = prev.filter((m) => m.id !== tempId);
+      return rest.some((m) => m.id === data.id) ? rest : [...rest, data];
+    });
   }
 
   async function shareLocation() {
@@ -127,6 +156,7 @@ export function Chat({
 
   async function proposePlan(e: React.FormEvent) {
     e.preventDefault();
+    if (planBusy) return;
     const plan: Plan = {
       pickup: pickup.trim().slice(0, 200),
       time: new Date(time).toISOString(),
@@ -134,7 +164,9 @@ export function Chat({
       split: "50/50",
       ...(fromAirport && drops.trim() ? { drops: drops.trim().slice(0, 300) } : {}),
     };
+    setPlanBusy("new");
     const { error } = await supabase.rpc("propose_plan", { p_request_id: requestId, p_plan: plan });
+    setPlanBusy(null);
     if (error) return setError(friendlyError(error.message));
     flushNotifications();
     setPlanOpen(false);
@@ -142,7 +174,10 @@ export function Chat({
   }
 
   async function acceptPlan(messageId: string) {
+    if (planBusy) return;
+    setPlanBusy(messageId);
     const { error } = await supabase.rpc("accept_plan", { p_message_id: messageId });
+    setPlanBusy(null);
     if (error) return setError(friendlyError(error.message));
     flushNotifications();
     router.refresh();
@@ -175,8 +210,8 @@ export function Chat({
                 {m.plan_status === "accepted" && <p className="font-semibold text-emerald-700">Accepted</p>}
                 {m.plan_status === "superseded" && <p className="text-slate-500">Replaced by a newer plan</p>}
                 {m.plan_status === "proposed" && !mine && !confirmed && (
-                  <button onClick={() => acceptPlan(m.id)} className="btn-primary mt-2 w-full">
-                    Accept plan
+                  <button onClick={() => acceptPlan(m.id)} disabled={planBusy !== null} className="btn-primary mt-2 w-full">
+                    {planBusy === m.id ? "Accepting…" : "Accept plan"}
                   </button>
                 )}
                 {m.plan_status === "proposed" && mine && <p className="text-slate-500">Waiting for {partnerName} to accept</p>}
@@ -198,11 +233,23 @@ export function Chat({
           }
           return (
             <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
-              <p className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${mine ? "bg-sky-700 text-white" : "bg-white shadow-sm"}`}>{m.body}</p>
-              {/* LocalTime: a plain format ran on the server in UTC, so chats opened showing UTC times. */}
-              <span className="mt-0.5 px-1 text-[11px] text-slate-400">
-                <LocalTime iso={m.created_at} withDate={false} />
-              </span>
+              <p
+                className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${m.local === "failed" ? "bg-red-700 text-white" : mine ? "bg-sky-700 text-white" : "bg-white shadow-sm"} ${m.local === "sending" ? "opacity-70" : ""}`}
+              >
+                {m.body}
+              </p>
+              {m.local === "failed" ? (
+                <button type="button" onClick={() => send(m.body, m.id)} className="mt-0.5 px-1 text-xs font-medium text-red-700">
+                  Not sent. Tap to try again
+                </button>
+              ) : m.local === "sending" ? (
+                <span className="mt-0.5 px-1 text-[11px] text-slate-400">Sending…</span>
+              ) : (
+                /* LocalTime: a plain format ran on the server in UTC, so chats opened showing UTC times. */
+                <span className="mt-0.5 px-1 text-[11px] text-slate-400">
+                  <LocalTime iso={m.created_at} withDate={false} />
+                </span>
+              )}
             </div>
           );
         })}
@@ -250,7 +297,9 @@ export function Chat({
               <button type="button" onClick={() => setPlanOpen(false)} className="btn-secondary">
                 Back
               </button>
-              <button className="btn-primary">Send plan</button>
+              <button className="btn-primary" disabled={planBusy !== null}>
+                {planBusy === "new" ? "Sending…" : "Send plan"}
+              </button>
             </div>
           </form>
         ) : (

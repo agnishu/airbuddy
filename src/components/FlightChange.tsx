@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LocalTime } from "@/components/LocalTime";
 import { flightBadge, minutesText, timesNoLongerFit, type FlightBadge, type PartnerFlight, type Reinstatable } from "@/lib/flightChanges";
+import { PendingButton } from "@/components/PendingButton";
 
 const tones = {
   late: "bg-amber-100 text-amber-900",
@@ -80,7 +81,7 @@ export function ReinstateCard({ r, action }: { r: Reinstatable; action: () => Pr
         {r.their_flight_cancelled ? `If ${r.first_name} is still flying, bring it back.` : "Still flying? Bring it back."}
       </p>
       <form action={action}>
-        <button className="btn-secondary w-full">Reinstate {what}</button>
+        <PendingButton className="btn-secondary w-full">Reinstate {what}</PendingButton>
       </form>
     </div>
   );
