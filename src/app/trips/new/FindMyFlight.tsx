@@ -10,6 +10,7 @@ import {
   halfOf,
   searchBoard,
   stillRelevant,
+  topPlaces,
   type BoardFlight,
   type SlotId,
 } from "@/lib/flightBoard";
@@ -135,6 +136,7 @@ export function FindMyFlight({
   const [open, setOpen] = useState<Step | null>("day");
   const [airline, setAirline] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [dest, setDest] = useState<string | null>(null);
   const [boards, setBoards] = useState<Record<string, Loaded>>({});
   const top = useRef<HTMLDivElement>(null);
 
@@ -157,6 +159,7 @@ export function FindMyFlight({
 
   function pickPlace(p: Place) {
     setPlace(p);
+    setDest(null);
     setSearching(false);
     setAirline(null);
     localStorage.setItem(LAST_PLACE, JSON.stringify(p));
@@ -165,6 +168,7 @@ export function FindMyFlight({
 
   function pickSlot(s: SlotId) {
     setSlot(s);
+    setDest(null);
     setAirline(null);
     next({ slot: s });
   }
@@ -208,7 +212,11 @@ export function FindMyFlight({
         ).sort((a, b) => a.at.localeCompare(b.at) || a.number.localeCompare(b.number))
       : [];
   const inSlot = slot ? filterBoard(all, slot, null) : [];
-  const shown = slot ? searchBoard(filterBoard(all, slot, airline), query) : [];
+  const byAirline = slot ? filterBoard(all, slot, airline) : [];
+  const places = topPlaces(byAirline);
+  // A destination chip that the airline filter has since emptied stops counting.
+  const activeDest = places.some((p) => p.iata === dest) ? dest : null;
+  const shown = searchBoard(activeDest ? byAirline.filter((f) => f.placeIata === activeDest) : byAirline, query);
   const count = (code: string) => (slot ? filterBoard(inSlot, slot, code).length : 0);
   const others = count("other");
   const slotInfo = SLOTS.find((s) => s.id === slot);
@@ -322,14 +330,37 @@ export function FindMyFlight({
         </Row>
       )}
 
+      {ready && !loading && places.length > 1 && (
+        <Row label={toAirport ? "Flying to" : "Flying from"}>
+          <Chip on={activeDest === null} onClick={() => setDest(null)}>
+            Anywhere
+          </Chip>
+          {places.map((p) => (
+            <Chip
+              key={p.iata}
+              on={activeDest === p.iata}
+              onClick={() => {
+                setDest(activeDest === p.iata ? null : p.iata);
+                setQuery("");
+              }}
+            >
+              {p.name} {p.count}
+            </Chip>
+          ))}
+        </Row>
+      )}
+
       {ready && !loading && inSlot.length > 0 && (
         <input
           type="search"
           className="field"
           aria-label={toAirport ? "Search where you're flying to, or the flight number" : "Search where you're flying from, or the flight number"}
-          placeholder={toAirport ? "Flying to? City or flight number" : "Flying from? City or flight number"}
+          placeholder={toAirport ? "Somewhere else? City or flight number" : "Somewhere else? City or flight number"}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setDest(null);
+          }}
           enterKeyHint="search"
         />
       )}

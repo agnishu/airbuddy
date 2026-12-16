@@ -216,6 +216,18 @@ export function searchBoard(flights: BoardFlight[], query: string) {
   );
 }
 
+/** The busiest other ends on a board, most flights first: for the "Flying to" chips. */
+export function topPlaces(flights: BoardFlight[], limit = 6) {
+  const counts = new Map<string, { iata: string; name: string; count: number }>();
+  for (const f of flights) {
+    if (!f.placeIata) continue;
+    const c = counts.get(f.placeIata) ?? { iata: f.placeIata, name: f.place, count: 0 };
+    c.count++;
+    counts.set(f.placeIata, c);
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
 /** Hides departures that have already left, and arrivals that landed more than two hours ago. */
 export function stillRelevant(flights: BoardFlight[], direction: Direction, now: Date = new Date()) {
   const cutoff = now.getTime() - (direction === "to_airport" ? 0 : 2 * 3_600_000);

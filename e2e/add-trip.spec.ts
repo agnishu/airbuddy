@@ -224,7 +224,10 @@ test.describe("Riders at the airport", () => {
     await expect(board.getByText("FX 5000")).toHaveCount(0);
     const airlines = finder.getByRole("group", { name: "Airline" });
     await expect(airlines.getByRole("button", { name: "All 2" })).toBeVisible();
-    // Typing where you're flying to narrows the board.
+    // The busiest destinations are chips; tapping one narrows the board.
+    const flyingTo = finder.getByRole("group", { name: "Flying to" });
+    await expect(flyingTo).toHaveCount(0); // only one destination (Delhi) this morning
+    // Typing where you're flying to narrows the board too.
     const search = finder.getByRole("searchbox", { name: /Search where you.re flying to/ });
     await search.fill("del");
     await expect(board.getByRole("button")).toHaveCount(2);
@@ -280,7 +283,12 @@ test.describe("Riders at the airport", () => {
     await finder.getByRole("group", { name: "Your choices" }).getByRole("button", { name: "Landing at: Mumbai. Change" }).click();
     await finder.getByRole("group", { name: "Landing at" }).getByRole("button", { name: "Bengaluru" }).click();
     await finder.getByRole("button", { name: "Morning, 6 AM–12" }).click();
-    await finder.getByRole("list", { name: "Arrivals" }).getByRole("button", { name: /10:45.*Mumbai/ }).click();
+    // Arrivals from two places: tap one to see only its flights.
+    const arrivals = finder.getByRole("list", { name: "Arrivals" });
+    await expect(arrivals.getByRole("button")).toHaveCount(2);
+    await finder.getByRole("group", { name: "Flying from" }).getByRole("button", { name: "Mumbai 1", exact: true }).click();
+    await expect(arrivals.getByRole("button")).toHaveCount(1);
+    await arrivals.getByRole("button", { name: /10:45.*Mumbai/ }).click();
     await expect(page.getByRole("group", { name: "Your flight" }).getByText("IndiGo 6E5310: BOM → BLR")).toBeVisible();
     expect(errors).toEqual([]);
   });

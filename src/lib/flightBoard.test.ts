@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardKey, searchBoard, filterBoard, halfOf, halfWindow, parseBoard, slotAt, stillRelevant } from "./flightBoard.ts";
+import { boardKey, searchBoard, topPlaces, filterBoard, halfOf, halfWindow, parseBoard, slotAt, stillRelevant } from "./flightBoard.ts";
 
 const end = (iata: string, city: string, local: string, utc: string, terminal?: string) => ({
   airport: { iata, municipalityName: city, name: `${city} airport` },
@@ -93,4 +93,16 @@ test("search by city, code, flight number or airline", () => {
   const rows = parseBoard({ departures: [blrDel, { ...blrDel, number: "QR 4774", codeshareStatus: "IsCodeshared", airline: { name: "Qatar Airways", iata: "QR" } }] }, "to_airport");
   for (const q of ["del", "Delhi", "DEL", "6E 2131", "6e2131", "qr4774", "indigo", " "]) assert.equal(searchBoard(rows, q).length, 1, q);
   for (const q of ["mumbai", "elhi", "AI"]) assert.equal(searchBoard(rows, q).length, 0, q);
+});
+
+test("busiest destinations first", () => {
+  const to = (iata: string, city: string, n: number) =>
+    ({
+      ...blrDel,
+      number: `6E ${n}`,
+      departure: end("BLR", "Bengaluru", `2026-12-17 10:0${n}+05:30`, `2026-12-17 04:3${n}Z`),
+      arrival: end(iata, city, "2026-12-17 12:45+05:30", "2026-12-17 07:15Z"),
+    });
+  const rows = parseBoard({ departures: [to("DEL", "Delhi", 1), to("BOM", "Mumbai", 2), to("DEL", "Delhi", 3), to("HYD", "Hyderabad", 4)] }, "to_airport");
+  assert.deepEqual(topPlaces(rows, 2).map((p) => [p.iata, p.count]), [["DEL", 2], ["HYD", 1]]);
 });
