@@ -44,6 +44,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const [manual, setManual] = useState(false);
   // "Find my flight": the airport board, for riders who don't know their flight number.
   const [finding, setFinding] = useState(false);
+  // Bumped by "Change" on the flight card, so lookups after it count as new.
+  const [round, setRound] = useState(0);
   const [manualAirport, setManualAirport] = useState("");
   const [manualTerminal, setManualTerminal] = useState("");
   const [manualTime, setManualTime] = useState("");
@@ -96,12 +98,20 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     goToNextField();
   }
 
-  /** "Change" on the flight card: back to the flight number, ready to retype. */
+  /**
+   * "Change" on the flight card: back to the start, with an empty flight number and "Find my
+   * flight", so the rider can type another number or browse the board.
+   */
   function changeFlight() {
-    const input = document.getElementById("flight") as HTMLInputElement | null;
-    input?.scrollIntoView({ behavior: "smooth", block: "center" });
-    input?.focus({ preventScroll: true });
-    input?.select();
+    setFlightNumber("");
+    resetFlight();
+    // A fresh start: the same number typed again is looked up again.
+    setRound((r) => r + 1);
+    setTimeout(() => {
+      const input = document.getElementById("flight") as HTMLInputElement | null;
+      input?.scrollIntoView({ behavior: "smooth", block: "center" });
+      input?.focus({ preventScroll: true });
+    }, 50);
   }
 
   function resetFlight() {
@@ -116,7 +126,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     if (toAirport) setLeaveBy(toLocalInput(suggestedLeaveBy(new Date(iso))));
   }
 
-  const lookupKey = `${normalizeFlightNumber(flightNumber)}|${flightDate}|${direction}`;
+  const lookupKey = `${normalizeFlightNumber(flightNumber)}|${flightDate}|${direction}|${round}`;
   const lastLookup = useRef("");
   const canLookUp = !manual && !flights && !looking && looksLikeFlightNumber(flightNumber) && !!flightDate;
 
@@ -125,7 +135,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
    * through flight doesn't ask again.
    */
   async function lookUp(number = flightNumber, date = flightDate, route?: { from: string; to: string }) {
-    const key = `${normalizeFlightNumber(number)}|${date}|${direction}`;
+    const key = `${normalizeFlightNumber(number)}|${date}|${direction}|${round}`;
     if (key === lastLookup.current && flights) return;
     lastLookup.current = key;
     setLooking(true);
@@ -251,14 +261,16 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
       </div>
 
       <section className="space-y-3">
-        <div className="grid grid-cols-[1fr_auto] gap-2">
+        {/* Two equal columns lined up at the bottom, with a fixed height: phones draw a date box
+            at its own size once a date is in it, which pushed it out of line with the number. */}
+        <div className="grid grid-cols-2 items-end gap-2">
           <div>
             <label className="label" htmlFor="flight">
               Flight number
             </label>
             <input
               id="flight"
-              className="field uppercase"
+              className="field h-[3.125rem] uppercase"
               placeholder="6E 2131"
               value={flightNumber}
               onBlur={() => canLookUp && lookupKey !== lastLookup.current && lookUp()}
@@ -277,7 +289,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
             <input
               id="date"
               type="date"
-              className="field"
+              className="field h-[3.125rem] min-w-0 appearance-none"
               value={flightDate}
               min={today}
               onChange={(e) => {
