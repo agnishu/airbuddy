@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  POPULAR_AIRLINES,
   POPULAR_CITIES,
   SLOTS,
   airlineColor,
@@ -109,8 +108,8 @@ function AirlineBadge({ code }: { code: string }) {
 type Loaded = { flights: BoardFlight[]; error?: string };
 
 /**
- * "Find my flight": pick the day, airport and rough time (each folds away once picked), then the
- * airline, and tap the flight on a board like the ones at the airport. Departures for trips to the
+ * "Find my flight": pick the day, airport and rough time (each folds away once picked), then
+ * narrow by destination if needed, and tap the flight on a board like the ones at the airport. Departures for trips to the
  * airport, arrivals for trips from it. A city with two airports shows both, each flight marked.
  */
 export function FindMyFlight({
@@ -134,7 +133,6 @@ export function FindMyFlight({
   const [searching, setSearching] = useState(false);
   const [slot, setSlot] = useState<SlotId | null>(null);
   const [open, setOpen] = useState<Step | null>("day");
-  const [airline, setAirline] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [dest, setDest] = useState<string | null>(null);
   const [boards, setBoards] = useState<Record<string, Loaded>>({});
@@ -161,7 +159,6 @@ export function FindMyFlight({
     setPlace(p);
     setDest(null);
     setSearching(false);
-    setAirline(null);
     localStorage.setItem(LAST_PLACE, JSON.stringify(p));
     next({ place: p });
   }
@@ -169,7 +166,6 @@ export function FindMyFlight({
   function pickSlot(s: SlotId) {
     setSlot(s);
     setDest(null);
-    setAirline(null);
     next({ slot: s });
   }
 
@@ -212,13 +208,10 @@ export function FindMyFlight({
         ).sort((a, b) => a.at.localeCompare(b.at) || a.number.localeCompare(b.number))
       : [];
   const inSlot = slot ? filterBoard(all, slot, null) : [];
-  const byAirline = slot ? filterBoard(all, slot, airline) : [];
-  const places = topPlaces(byAirline);
-  // A destination chip that the airline filter has since emptied stops counting.
+  const places = topPlaces(inSlot);
+  // A destination chip from an earlier board stops counting.
   const activeDest = places.some((p) => p.iata === dest) ? dest : null;
-  const shown = searchBoard(activeDest ? byAirline.filter((f) => f.placeIata === activeDest) : byAirline, query);
-  const count = (code: string) => (slot ? filterBoard(inSlot, slot, code).length : 0);
-  const others = count("other");
+  const shown = searchBoard(activeDest ? inSlot.filter((f) => f.placeIata === activeDest) : inSlot, query);
   const slotInfo = SLOTS.find((s) => s.id === slot);
   const dayLabel = date === today ? "Today" : date === tomorrow ? "Tomorrow" : date ? shortDate(date) : "";
   const airportName = (iata: string) => place?.airports.find((a) => a.iata === iata)?.name ?? iata;
@@ -312,24 +305,6 @@ export function FindMyFlight({
         </Row>
       )}
 
-      {ready && !loading && inSlot.length > 0 && (
-        <Row label="Airline">
-          <Chip on={airline === null} onClick={() => setAirline(null)}>
-            All {inSlot.length}
-          </Chip>
-          {POPULAR_AIRLINES.filter((a) => count(a.code) > 0).map((a) => (
-            <Chip key={a.code} on={airline === a.code} onClick={() => setAirline(a.code)}>
-              {a.name} {count(a.code)}
-            </Chip>
-          ))}
-          {others > 0 && (
-            <Chip on={airline === "other"} onClick={() => setAirline("other")}>
-              Others {others}
-            </Chip>
-          )}
-        </Row>
-      )}
-
       {ready && !loading && places.length > 1 && (
         <Row label={toAirport ? "Flying to" : "Flying from"}>
           <Chip on={activeDest === null} onClick={() => setDest(null)}>
@@ -384,8 +359,8 @@ export function FindMyFlight({
             {errors.length > 0 && <p className="bg-amber-900/40 px-3 py-2 text-xs text-amber-200">Some flights couldn&apos;t load: {errors[0]}</p>}
             {shown.length === 0 ? (
               <p className="px-3 py-4 text-sm text-slate-300">{query.trim()
-                  ? `No ${toAirport ? "flights to" : "flights from"} "${query.trim()}" in this time. Check the spelling, or try another time or airline.`
-                  : `No ${toAirport ? "departures" : "arrivals"} in this time. Try another time or airline.`}</p>
+                  ? `No ${toAirport ? "flights to" : "flights from"} "${query.trim()}" in this time. Check the spelling, or try another time.`
+                  : `No ${toAirport ? "departures" : "arrivals"} in this time. Try another time.`}</p>
             ) : (
               <ul className="max-h-[26rem] divide-y divide-slate-700/70 overflow-y-auto" aria-label={toAirport ? "Departures" : "Arrivals"}>
                 {shown.map((f) => (

@@ -203,7 +203,7 @@ test.describe("Riders at the airport", () => {
     expect(second.errors).toEqual([]);
   });
 
-  test("Find my flight: pick the day, airport, time and airline, then tap the flight on the board", async ({ rider }) => {
+  test("Find my flight: pick the day, airport and time, narrow by destination, then tap the flight on the board", async ({ rider }) => {
     const { page, errors } = await rider({ name: "Meera Iyer" });
     await openNewTrip(page);
     await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
@@ -222,19 +222,17 @@ test.describe("Riders at the airport", () => {
     const board = finder.getByRole("list", { name: "Departures" });
     await expect(board.getByRole("button")).toHaveCount(2);
     await expect(board.getByText("FX 5000")).toHaveCount(0);
-    const airlines = finder.getByRole("group", { name: "Airline" });
-    await expect(airlines.getByRole("button", { name: "All 2" })).toBeVisible();
-    // The busiest destinations are chips; tapping one narrows the board.
-    const flyingTo = finder.getByRole("group", { name: "Flying to" });
-    await expect(flyingTo).toHaveCount(0); // only one destination (Delhi) this morning
-    // Typing where you're flying to narrows the board too.
+    // No airline chips: riders narrow by where they're going instead.
+    await expect(finder.getByRole("group", { name: "Airline" })).toHaveCount(0);
+    // Only one destination (Delhi) this morning, so no "Flying to" chips.
+    await expect(finder.getByRole("group", { name: "Flying to" })).toHaveCount(0);
+    // Typing where you're flying to, or a flight number, narrows the board.
     const search = finder.getByRole("searchbox", { name: /Search where you.re flying to/ });
     await search.fill("del");
     await expect(board.getByRole("button")).toHaveCount(2);
     await search.fill("mumbai");
     await expect(finder.getByText('No flights to "mumbai" in this time.', { exact: false })).toBeVisible();
-    await search.fill("");
-    await airlines.getByRole("button", { name: "IndiGo 1" }).click();
+    await search.fill("6E 2131");
     await expect(board.getByRole("button")).toHaveCount(1);
     const row = board.getByRole("button", { name: /10:00.*Delhi/ });
     await expect(row.getByText(/also QR4774/)).toBeVisible();
