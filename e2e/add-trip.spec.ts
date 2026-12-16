@@ -208,10 +208,15 @@ test.describe("Riders at the airport", () => {
     await openNewTrip(page);
     await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
     const finder = page.getByRole("region", { name: "Find my flight" });
+    const choices = finder.getByRole("group", { name: "Your choices" });
+    // One question at a time; each answer folds into a pill.
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
-    await expect(finder.getByText("Choose the airport you fly from.")).toBeVisible();
+    await expect(finder.getByRole("group", { name: "Day" })).toHaveCount(0);
+    await expect(choices.getByRole("button", { name: "Day: Tomorrow. Change" })).toBeVisible();
     await finder.getByRole("group", { name: "Flying from" }).getByRole("button", { name: "Bengaluru" }).click();
     await finder.getByRole("button", { name: "Morning, 6 AM–12" }).click();
+    await expect(finder.getByRole("group", { name: "Time" })).toHaveCount(0);
+    await expect(choices.getByRole("button", { name: "Time: Morning 6 AM–12. Change" })).toBeVisible();
 
     // Departures board: both morning flights, the cargo flight left out, the codeshare folded in.
     const board = finder.getByRole("list", { name: "Departures" });
@@ -237,9 +242,9 @@ test.describe("Riders at the airport", () => {
     await card.getByRole("button", { name: "Change" }).click();
     await page.getByLabel("Flight number").fill("");
     await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
-    // Bengaluru is remembered.
-    await expect(finder.getByRole("group", { name: "Flying from" }).getByRole("button", { name: "Bengaluru" })).toHaveAttribute("aria-pressed", "true");
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
+    // Bengaluru is remembered, so it goes straight to the time.
+    await expect(choices.getByRole("button", { name: "Flying from: Bengaluru. Change" })).toBeVisible();
     await finder.getByRole("button", { name: "Morning, 6 AM–12" }).click();
     await finder.getByRole("list", { name: "Departures" }).getByRole("button", { name: /06:00.*Delhi/ }).click();
     await expect(card.getByText("Air India AI101: BLR → DEL")).toBeVisible();
@@ -247,17 +252,28 @@ test.describe("Riders at the airport", () => {
     expect(errors).toEqual([]);
   });
 
-  test("Find my flight from the airport shows the arrivals board", async ({ rider }) => {
+  test("Find my flight shows both of a city's airports, and arrivals for trips from the airport", async ({ rider }) => {
     const { page, errors } = await rider({ name: "Kiran Rao" });
     await openNewTrip(page);
-    await page.getByRole("button", { name: "From the airport" }).click();
     await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
     const finder = page.getByRole("region", { name: "Find my flight" });
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
+    await finder.getByRole("group", { name: "Flying from" }).getByRole("button", { name: "Mumbai" }).click();
+    await finder.getByRole("button", { name: "Morning, 6 AM–12" }).click();
+    const board = finder.getByRole("list", { name: "Departures" });
+    await expect(board.getByRole("button", { name: /08:20.*Bengaluru.*From Navi Mumbai \(NMI\)/ })).toBeVisible();
+    await expect(board.getByRole("button", { name: /09:00.*Bengaluru.*From Mumbai CSMIA \(BOM\)/ })).toBeVisible();
+    await board.getByRole("button", { name: /08:20.*Bengaluru/ }).click();
+    await expect(page.getByRole("group", { name: "Your flight" }).getByText("Akasa Air QP1402: NMI → BLR")).toBeVisible();
+
+    await page.getByRole("button", { name: "From the airport" }).click();
+    await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
+    await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
+    // Mumbai was remembered; change it to Bengaluru from its pill.
+    await finder.getByRole("group", { name: "Your choices" }).getByRole("button", { name: "Landing at: Mumbai. Change" }).click();
     await finder.getByRole("group", { name: "Landing at" }).getByRole("button", { name: "Bengaluru" }).click();
     await finder.getByRole("button", { name: "Morning, 6 AM–12" }).click();
-    const board = finder.getByRole("list", { name: "Arrivals" });
-    await board.getByRole("button", { name: /10:45.*Mumbai/ }).click();
+    await finder.getByRole("list", { name: "Arrivals" }).getByRole("button", { name: /10:45.*Mumbai/ }).click();
     await expect(page.getByRole("group", { name: "Your flight" }).getByText("IndiGo 6E5310: BOM → BLR")).toBeVisible();
     expect(errors).toEqual([]);
   });

@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   POPULAR_AIRLINES,
-  POPULAR_AIRPORTS,
+  POPULAR_CITIES,
   SLOTS,
   airlineColor,
   filterBoard,
   halfOf,
-  slotAt,
   stillRelevant,
   type BoardFlight,
   type SlotId,
@@ -16,12 +15,37 @@ import {
 import type { Direction } from "@/lib/rideTime";
 import { AirportPicker } from "./AirportPicker";
 
-const LAST_AIRPORT = "airbuddy-board-airport";
+const LAST_PLACE = "airbuddy-board-place";
+
+/** Where the board is for: a city (maybe with two airports) or one airport from the search. */
+type Place = { label: string; airports: { iata: string; name: string }[] };
+type Step = "day" | "place" | "time";
 
 function addDays(date: string, days: number) {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+function shortDate(date: string) {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+function rememberedPlace(): Place | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const p = JSON.parse(localStorage.getItem(LAST_PLACE) ?? "null");
+    if (
+      p &&
+      typeof p.label === "string" &&
+      Array.isArray(p.airports) &&
+      p.airports.length > 0 &&
+      p.airports.every((a: { iata?: string }) => /^[A-Z]{3}$/.test(a?.iata ?? ""))
+    ) {
+      return p;
+    }
+  } catch {}
+  return null;
 }
 
 /** A one-tap choice. */
@@ -50,6 +74,23 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+/** A choice already made, folded into one tappable pill to change it. */
+function Picked({ label, value, onClick }: { label: string; value: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${label}: ${value}. Change`}
+      className="flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-900"
+    >
+      {value}
+      <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5 text-sky-700">
+        <path d="M13.6 3.3a2 2 0 0 1 2.8 2.8l-8.5 8.5-3.6.9.9-3.6 8.4-8.6Z" />
+      </svg>
+    </button>
+  );
+}
+
 /** Airline code in the airline's colour, standing in for its logo on the board. */
 function AirlineBadge({ code }: { code: string }) {
   return (
@@ -63,9 +104,12 @@ function AirlineBadge({ code }: { code: string }) {
   );
 }
 
+type Loaded = { flights: BoardFlight[]; error?: string };
+
 /**
- * "Find my flight": pick the day, airport, rough time and airline, then tap the flight on a board
- * like the ones at the airport. Departures for trips to the airport, arrivals for trips from it.
+ * "Find my flight": pick the day, airport and rough time (each folds away once picked), then the
+ * airline, and tap the flight on a board like the ones at the airport. Departures for trips to the
+ * airport, arrivals for trips from it. A city with two airports shows both, each flight marked.
  */
 export function FindMyFlight({
   direction,
@@ -80,57 +124,98 @@ export function FindMyFlight({
 }) {
   const toAirport = direction === "to_airport";
   const tomorrow = addDays(today, 1);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState<string | null>(null);
   const [otherDate, setOtherDate] = useState(false);
-  // The airport the rider used last time comes pre-picked. (This only shows after a tap, so it
+  // The place the rider used last time comes pre-picked. (This only shows after a tap, so it
   // never renders on the server.)
-  const [airport, setAirport] = useState(() => {
-    const last = typeof window === "undefined" ? null : localStorage.getItem(LAST_AIRPORT);
-    return last && /^[A-Z]{3}$/.test(last) ? last : "";
-  });
-  const [otherAirport, setOtherAirport] = useState(() => !!airport && !POPULAR_AIRPORTS.some((a) => a.iata === airport));
-  const [slot, setSlot] = useState<SlotId>(() => slotAt(new Date().getHours()));
+  const [place, setPlace] = useState<Place | null>(rememberedPlace);
+  const [searching, setSearching] = useState(false);
+  const [slot, setSlot] = useState<SlotId | null>(null);
+  const [open, setOpen] = useState<Step | null>("day");
   const [airline, setAirline] = useState<string | null>(null);
-  const [board, setBoard] = useState<{ key: string; flights: BoardFlight[]; error?: string } | null>(null);
+  const [boards, setBoards] = useState<Record<string, Loaded>>({});
   const top = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
-  const half = halfOf(slot);
-  const key = airport ? `${airport}|${date}|${direction}|${half}` : "";
+  /** After a choice: close that row and open the next one still to choose. */
+  function next(after: { date?: string; place?: Place; slot?: SlotId }) {
+    const d = after.date ?? date;
+    const p = after.place ?? place;
+    const s = after.slot ?? slot;
+    setOpen(!d ? "day" : !p ? "place" : !s ? "time" : null);
+  }
+
+  function pickDate(d: string) {
+    setDate(d);
+    next({ date: d });
+  }
+
+  function pickPlace(p: Place) {
+    setPlace(p);
+    setSearching(false);
+    setAirline(null);
+    localStorage.setItem(LAST_PLACE, JSON.stringify(p));
+    next({ place: p });
+  }
+
+  function pickSlot(s: SlotId) {
+    setSlot(s);
+    setAirline(null);
+    next({ slot: s });
+  }
+
+  const ready = !!date && !!place && !!slot;
+  const keys = ready ? place.airports.map((a) => `${a.iata}|${date}|${direction}|${halfOf(slot)}`) : [];
+  const keysId = keys.join(",");
 
   useEffect(() => {
-    if (!key || board?.key === key) return;
+    if (!keysId) return;
     let stale = false;
-    fetch(`/api/flight/board?airport=${airport}&date=${date}&direction=${direction}&half=${half}`)
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-        if (!stale) setBoard({ key, flights: data.flights });
-      })
-      .catch((e) => {
-        if (!stale) setBoard({ key, flights: [], error: e instanceof Error && e.message ? e.message : "Couldn't load the flight board." });
-      });
+    for (const key of keysId.split(",")) {
+      if (boards[key]) continue;
+      const [airport, day, dir, half] = key.split("|");
+      fetch(`/api/flight/board?airport=${airport}&date=${day}&direction=${dir}&half=${half}`)
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          if (!stale) setBoards((b) => ({ ...b, [key]: { flights: data.flights } }));
+        })
+        .catch((e) => {
+          const error = e instanceof Error && e.message ? e.message : "Couldn't load the flight board.";
+          if (!stale) setBoards((b) => ({ ...b, [key]: { flights: [], error } }));
+        });
+    }
     return () => {
       stale = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- key covers airport, date, direction and half
-  }, [key]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keysId covers what's asked for; boards is the answer
+  }, [keysId]);
 
-  const loading = !!key && board?.key !== key;
-  const error = board?.key === key ? board.error : undefined;
-  const all = board?.key === key ? stillRelevant(board.flights, direction) : [];
-  const inSlot = filterBoard(all, slot, null);
-  const shown = filterBoard(all, slot, airline);
-  const count = (code: string) => filterBoard(inSlot, slot, code).length;
+  const loaded = keys.map((k) => boards[k]);
+  const loading = loaded.some((b) => !b);
+  const errors = loaded.filter((b) => b?.error).map((b) => b!.error!);
+  const twoAirports = (place?.airports.length ?? 0) > 1;
+  const all =
+    ready && !loading
+      ? stillRelevant(
+          loaded.flatMap((b, i) => b!.flights.map((f) => ({ ...f, airport: place.airports[i].iata }))),
+          direction,
+        ).sort((a, b) => a.at.localeCompare(b.at) || a.number.localeCompare(b.number))
+      : [];
+  const inSlot = slot ? filterBoard(all, slot, null) : [];
+  const shown = slot ? filterBoard(all, slot, airline) : [];
+  const count = (code: string) => (slot ? filterBoard(inSlot, slot, code).length : 0);
   const others = count("other");
-
-  function chooseAirport(iata: string) {
-    setAirport(iata);
-    if (iata) localStorage.setItem(LAST_AIRPORT, iata);
-  }
+  const slotInfo = SLOTS.find((s) => s.id === slot);
+  const dayLabel = date === today ? "Today" : date === tomorrow ? "Tomorrow" : date ? shortDate(date) : "";
+  const airportName = (iata: string) => place?.airports.find((a) => a.iata === iata)?.name ?? iata;
+  const placeLabel = toAirport ? "Flying from" : "Landing at";
+  const showDay = open !== "day" && !!date;
+  const showPlace = open !== "place" && !!place && !!date;
+  const showTime = open !== "time" && !!slotInfo;
 
   return (
     <div ref={top} className="card scroll-mt-4 space-y-4" role="region" aria-label="Find my flight">
@@ -144,51 +229,80 @@ export function FindMyFlight({
         </button>
       </div>
 
-      <Row label="Day">
-        <Chip on={!otherDate && date === today} onClick={() => (setOtherDate(false), setDate(today))}>
-          Today
-        </Chip>
-        <Chip on={!otherDate && date === tomorrow} onClick={() => (setOtherDate(false), setDate(tomorrow))}>
-          Tomorrow
-        </Chip>
-        <Chip on={otherDate} onClick={() => setOtherDate(true)}>
-          Other date
-        </Chip>
-      </Row>
-      {otherDate && (
-        <input
-          type="date"
-          aria-label="Flight date"
-          className="field"
-          min={today}
-          value={date}
-          onChange={(e) => e.target.value && setDate(e.target.value)}
-        />
+      {/* Choices already made, folded away. Tap one to change it. */}
+      {(showDay || showPlace || showTime) && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Your choices">
+          {showDay && <Picked label="Day" value={dayLabel} onClick={() => setOpen("day")} />}
+          {showPlace && <Picked label={placeLabel} value={place!.label} onClick={() => setOpen("place")} />}
+          {showTime && <Picked label="Time" value={`${slotInfo!.label} ${slotInfo!.hint}`} onClick={() => setOpen("time")} />}
+        </div>
       )}
 
-      <Row label={toAirport ? "Flying from" : "Landing at"}>
-        {POPULAR_AIRPORTS.map((a) => (
-          <Chip key={a.iata} on={!otherAirport && airport === a.iata} onClick={() => (setOtherAirport(false), chooseAirport(a.iata))}>
-            {a.city}
-          </Chip>
-        ))}
-        <Chip on={otherAirport} onClick={() => (setOtherAirport(true), setAirport(""))}>
-          Other
-        </Chip>
-      </Row>
-      {otherAirport && (
-        <AirportPicker id="board-airport" required={false} autoFocus={!airport} value={airport} onChange={chooseAirport} />
+      {open === "day" && (
+        <>
+          <Row label="Day">
+            <Chip on={!otherDate && date === today} onClick={() => (setOtherDate(false), pickDate(today))}>
+              Today
+            </Chip>
+            <Chip on={!otherDate && date === tomorrow} onClick={() => (setOtherDate(false), pickDate(tomorrow))}>
+              Tomorrow
+            </Chip>
+            <Chip on={otherDate} onClick={() => setOtherDate(true)}>
+              Other date
+            </Chip>
+          </Row>
+          {otherDate && (
+            <input
+              type="date"
+              aria-label="Flight date"
+              className="field"
+              min={today}
+              value={date ?? ""}
+              onChange={(e) => e.target.value && pickDate(e.target.value)}
+            />
+          )}
+        </>
       )}
 
-      <Row label="Time">
-        {SLOTS.map((s) => (
-          <Chip key={s.id} on={slot === s.id} onClick={() => setSlot(s.id)} label={`${s.label}, ${s.hint}`}>
-            {s.label} <span className={slot === s.id ? "text-sky-100" : "text-slate-400"}>{s.hint}</span>
-          </Chip>
-        ))}
-      </Row>
+      {open === "place" && (
+        <>
+          <Row label={placeLabel}>
+            {POPULAR_CITIES.map((c) => (
+              <Chip
+                key={c.city}
+                on={!searching && place?.label === c.city}
+                onClick={() => pickPlace({ label: c.city, airports: c.airports.map((a) => ({ ...a })) })}
+              >
+                {c.city}
+              </Chip>
+            ))}
+            <Chip on={searching} onClick={() => setSearching(true)}>
+              Other
+            </Chip>
+          </Row>
+          {searching && (
+            <AirportPicker
+              id="board-airport"
+              required={false}
+              autoFocus
+              value=""
+              onChange={(iata) => iata && pickPlace({ label: iata, airports: [{ iata, name: iata }] })}
+            />
+          )}
+        </>
+      )}
 
-      {airport && inSlot.length > 0 && (
+      {open === "time" && (
+        <Row label="Time">
+          {SLOTS.map((s) => (
+            <Chip key={s.id} on={slot === s.id} onClick={() => pickSlot(s.id)} label={`${s.label}, ${s.hint}`}>
+              {s.label} <span className={slot === s.id ? "text-sky-100" : "text-slate-400"}>{s.hint}</span>
+            </Chip>
+          ))}
+        </Row>
+      )}
+
+      {ready && !loading && inSlot.length > 0 && (
         <Row label="Airline">
           <Chip on={airline === null} onClick={() => setAirline(null)}>
             All {inSlot.length}
@@ -206,57 +320,63 @@ export function FindMyFlight({
         </Row>
       )}
 
-      {!airport ? (
-        <p className="text-sm text-slate-500">{toAirport ? "Choose the airport you fly from." : "Choose the airport you land at."}</p>
-      ) : loading ? (
-        <p className="text-sm text-slate-500" aria-live="polite">
-          Loading {toAirport ? "departures" : "arrivals"}…
-        </p>
-      ) : error ? (
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{error}</p>
-      ) : (
-        <div className="overflow-hidden rounded-xl bg-slate-900 text-slate-100">
-          <div className="flex items-center justify-between bg-slate-800 px-3 py-2 text-[11px] font-semibold uppercase tracking-widest text-amber-300">
-            <span>{toAirport ? `Departures · ${airport}` : `Arrivals · ${airport}`}</span>
-            <span>{toAirport ? "To" : "From"}</span>
+      {ready &&
+        (loading ? (
+          <p className="text-sm text-slate-500" aria-live="polite">
+            Loading {toAirport ? "departures" : "arrivals"}…
+          </p>
+        ) : errors.length === keys.length ? (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{errors[0]}</p>
+        ) : (
+          <div className="overflow-hidden rounded-xl bg-slate-900 text-slate-100">
+            <div className="flex items-center justify-between gap-2 bg-slate-800 px-3 py-2 text-[11px] font-semibold uppercase tracking-widest text-amber-300">
+              <span className="truncate">
+                {toAirport ? "Departures" : "Arrivals"} · {place.label}
+                {place.label === place.airports[0].iata ? "" : ` (${place.airports.map((a) => a.iata).join(" + ")})`}
+              </span>
+              <span>{toAirport ? "To" : "From"}</span>
+            </div>
+            {errors.length > 0 && <p className="bg-amber-900/40 px-3 py-2 text-xs text-amber-200">Some flights couldn&apos;t load: {errors[0]}</p>}
+            {shown.length === 0 ? (
+              <p className="px-3 py-4 text-sm text-slate-300">No {toAirport ? "departures" : "arrivals"} in this time. Try another time or airline.</p>
+            ) : (
+              <ul className="max-h-[26rem] divide-y divide-slate-700/70 overflow-y-auto" aria-label={toAirport ? "Departures" : "Arrivals"}>
+                {shown.map((f) => (
+                  <li key={`${f.airport}-${f.number}-${f.at}`}>
+                    <button
+                      type="button"
+                      disabled={f.cancelled}
+                      onClick={() => onPick(f, f.airport!)}
+                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      <span className="w-12 shrink-0 font-mono text-base font-semibold tabular-nums text-amber-300">{f.time}</span>
+                      <AirlineBadge code={f.airlineCode} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">
+                          {f.place} <span className="font-normal text-slate-400">{f.placeIata}</span>
+                        </span>
+                        <span className="block truncate text-xs text-slate-400">
+                          {f.number.replace(/^([A-Z0-9]{2})/, "$1 ")}
+                          {f.airline ? ` · ${f.airline}` : ""}
+                          {f.alsoAs.length > 0 ? ` · also ${f.alsoAs.slice(0, 2).join(", ")}` : ""}
+                        </span>
+                        {twoAirports && (
+                          <span className="mt-0.5 block truncate text-xs font-medium text-sky-300">
+                            {toAirport ? "From" : "At"} {airportName(f.airport!)} ({f.airport})
+                          </span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-right text-xs text-slate-400">
+                        {f.cancelled ? <span className="font-semibold text-red-400">Cancelled</span> : f.terminal ? `T${f.terminal}` : ""}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          {shown.length === 0 ? (
-            <p className="px-3 py-4 text-sm text-slate-300">
-              No {toAirport ? "departures" : "arrivals"} in this time. Try another time or airline.
-            </p>
-          ) : (
-            <ul className="max-h-[26rem] divide-y divide-slate-700/70 overflow-y-auto" aria-label={toAirport ? "Departures" : "Arrivals"}>
-              {shown.map((f) => (
-                <li key={`${f.number}-${f.at}`}>
-                  <button
-                    type="button"
-                    disabled={f.cancelled}
-                    onClick={() => onPick(f, airport)}
-                    className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-800 disabled:opacity-50"
-                  >
-                    <span className="w-12 shrink-0 font-mono text-base font-semibold tabular-nums text-amber-300">{f.time}</span>
-                    <AirlineBadge code={f.airlineCode} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">
-                        {f.place} <span className="font-normal text-slate-400">{f.placeIata}</span>
-                      </span>
-                      <span className="block truncate text-xs text-slate-400">
-                        {f.number.replace(/^([A-Z0-9]{2})/, "$1 ")}
-                        {f.airline ? ` · ${f.airline}` : ""}
-                        {f.alsoAs.length > 0 ? ` · also ${f.alsoAs.slice(0, 2).join(", ")}` : ""}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right text-xs text-slate-400">
-                      {f.cancelled ? <span className="font-semibold text-red-400">Cancelled</span> : f.terminal ? `T${f.terminal}` : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      <p className="text-xs text-slate-500">Times are scheduled times at the airport. We check your flight&apos;s live time once you pick it.</p>
+        ))}
+      {ready && <p className="text-xs text-slate-500">Times are scheduled times at the airport. We check your flight&apos;s live time once you pick it.</p>}
     </div>
   );
 }

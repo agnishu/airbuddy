@@ -38,6 +38,7 @@ function aeroEnd(iata: string, isoTime: string, terminal?: string) {
     BLR: { name: "Bengaluru Kempegowda", city: "Bengaluru", country: "IN", lat: 13.1986, lon: 77.7066 },
     DEL: { name: "Delhi Indira Gandhi", city: "Delhi", country: "IN", lat: 28.5562, lon: 77.1 },
     BOM: { name: "Mumbai Chhatrapati Shivaji", city: "Mumbai", country: "IN", lat: 19.0896, lon: 72.8656 },
+    NMI: { name: "Navi Mumbai International", city: "Navi Mumbai", country: "IN", lat: 18.99, lon: 73.07 },
     LHR: { name: "London Heathrow", city: "London", country: "GB", lat: 51.47, lon: -0.4543 },
   };
   const a = airports[iata];

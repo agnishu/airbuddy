@@ -23,6 +23,8 @@ export type BoardFlight = {
   cancelled: boolean;
   /** The same flight sold under other airlines' numbers (codeshares), like "QR4774". */
   alsoAs: string[];
+  /** The board's own airport (set when boards of a city's airports are shown together). */
+  airport?: string;
 };
 
 /** Board halves: AeroDataBox serves at most 12 hours per call, so a day is two calls. */
@@ -43,16 +45,19 @@ export function slotAt(hour: number): SlotId {
   return SLOTS.find((s) => hour >= s.from && hour < s.to)?.id ?? "morning";
 }
 
-/** The busiest airports first, so most riders never need the airport search. */
-export const POPULAR_AIRPORTS = [
-  { iata: "BLR", city: "Bengaluru" },
-  { iata: "BOM", city: "Mumbai" },
-  { iata: "DEL", city: "Delhi" },
-  { iata: "HYD", city: "Hyderabad" },
-  { iata: "MAA", city: "Chennai" },
-  { iata: "CCU", city: "Kolkata" },
-  { iata: "PNQ", city: "Pune" },
-  { iata: "COK", city: "Kochi" },
+/**
+ * The busiest cities first, so most riders never need the airport search. A city with two airports
+ * shows both boards together, each flight marked with its airport.
+ */
+export const POPULAR_CITIES = [
+  { city: "Bengaluru", airports: [{ iata: "BLR", name: "Kempegowda" }] },
+  { city: "Mumbai", airports: [{ iata: "BOM", name: "Mumbai CSMIA" }, { iata: "NMI", name: "Navi Mumbai" }] },
+  { city: "Delhi", airports: [{ iata: "DEL", name: "Delhi IGI" }, { iata: "DXN", name: "Noida (Jewar)" }] },
+  { city: "Hyderabad", airports: [{ iata: "HYD", name: "Hyderabad" }] },
+  { city: "Chennai", airports: [{ iata: "MAA", name: "Chennai" }] },
+  { city: "Kolkata", airports: [{ iata: "CCU", name: "Kolkata" }] },
+  { city: "Pune", airports: [{ iata: "PNQ", name: "Pune" }] },
+  { city: "Kochi", airports: [{ iata: "COK", name: "Kochi" }] },
 ] as const;
 
 /** Airlines with their own chip, and the colour of their badge on the board. */
