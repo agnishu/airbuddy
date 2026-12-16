@@ -16,6 +16,8 @@ import {
 import type { Direction } from "@/lib/rideTime";
 import { AirportPicker } from "./AirportPicker";
 
+const LAST_PLACE = "airbuddy-board-place";
+
 /** Where the board is for: a city (maybe with two airports) or one airport from the search. */
 type Place = { label: string; airports: { iata: string; name: string }[] };
 type Step = "day" | "place" | "time";
@@ -39,6 +41,23 @@ function dayParts(date: string) {
 /** A small turning circle, for while something loads. */
 export function Spinner({ className = "" }: { className?: string }) {
   return <span aria-hidden className={`inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent ${className}`} />;
+}
+
+function rememberedPlace(): Place | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const p = JSON.parse(localStorage.getItem(LAST_PLACE) ?? "null");
+    if (
+      p &&
+      typeof p.label === "string" &&
+      Array.isArray(p.airports) &&
+      p.airports.length > 0 &&
+      p.airports.every((a: { iata?: string }) => /^[A-Z]{3}$/.test(a?.iata ?? ""))
+    ) {
+      return p;
+    }
+  } catch {}
+  return null;
 }
 
 /** A one-tap choice. */
@@ -124,8 +143,9 @@ export function FindMyFlight({
   // A date further out, typed in the phone's own date box. Only used once "Show flights" is
   // tapped: phones fill that box with today as soon as it opens.
   const [laterDate, setLaterDate] = useState("");
-  // Nothing is pre-picked: riders often fly out of one city and land in another.
-  const [place, setPlace] = useState<Place | null>(null);
+  // The place the rider used last time comes pre-picked. (This only shows after a tap, so it
+  // never renders on the server.)
+  const [place, setPlace] = useState<Place | null>(rememberedPlace);
   const [searching, setSearching] = useState(false);
   const [slot, setSlot] = useState<SlotId | null>(null);
   const [open, setOpen] = useState<Step | null>("day");
@@ -157,6 +177,7 @@ export function FindMyFlight({
     setPlace(p);
     setDest(null);
     setSearching(false);
+    localStorage.setItem(LAST_PLACE, JSON.stringify(p));
     next({ place: p });
   }
 
