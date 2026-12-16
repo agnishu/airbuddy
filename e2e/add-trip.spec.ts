@@ -59,7 +59,13 @@ test.describe("Adding a trip", () => {
     await expect(page.getByRole("heading", { name: "No matches yet" })).toBeVisible();
 
     // Both the header arrow and the link at the end of the page lead back to Your trips.
-    await expect(page.getByRole("link", { name: "Back", exact: true })).toHaveAttribute("href", "/trips");
+    const back = page.getByRole("link", { name: "Back", exact: true });
+    await expect(back).toHaveAttribute("href", "/trips");
+    // The header Back button has the word "Back" and is big enough to tap easily.
+    await expect(back).toHaveText("Back");
+    const box = await back.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.width).toBeGreaterThanOrEqual(64);
     // It shows on Your trips with its status.
     await page.getByRole("link", { name: "Back to your trips" }).click();
     await expect(page).toHaveURL(/\/trips$/);
