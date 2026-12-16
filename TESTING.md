@@ -53,8 +53,9 @@ the screen looks fine.
 
 **Matching, chat and the ride** (`e2e/match-and-chat.spec.ts`)
 - Two riders 300 m apart on the same flight match; the card shows area, distance, timing and party, never a surname
-- Ask to share → the other rider sees "Someone wants to share" → Accept and chat
+- Ask to share (the button shows "Sending…" at once, even on a slow network) → the other rider sees "Someone wants to share" → Accept and chat
 - Chat: quick reply and typed message (with the Android Chrome crash from PR #20 reproduced, so it can't come back)
+- Chat: a message shows straight away; if it can't be saved it stays marked "Not sent", and a tap sends it again
 - Propose a plan → accept → "Ride confirmed" for both
 - "I'll book it" → Book on Uber link → share the driver → the other rider sees it
 - "Stay safe with …" note pinned in a confirmed ride; donation card with the UPI ID after booking; Safety menu in the chat, also opened by the reminder link (?safety=1)

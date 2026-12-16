@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmAction } from "@/components/ConfirmAction";
 import { ShareTrip, type ShareDetails } from "./ShareTrip";
+import { PendingButton } from "@/components/PendingButton";
 
 const noSubscribe = () => () => {};
 
@@ -104,7 +105,7 @@ export function SafetyMenu({
                 Report {name}
               </label>
               <textarea id="reason" name="reason" className="field" rows={3} placeholder="What happened? We read every report." maxLength={1000} required />
-              <button className="btn w-full bg-red-700 text-sm text-white hover:bg-red-800">Report and block</button>
+              <PendingButton className="btn w-full bg-red-700 text-sm text-white hover:bg-red-800" pendingLabel="Sending…">Report and block</PendingButton>
             </form>
           </div>
         </div>,

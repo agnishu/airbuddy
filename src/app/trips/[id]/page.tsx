@@ -22,6 +22,7 @@ import { ekycConfigured } from "@/lib/ekyc";
 import { startIdCheck } from "../../profile/verify-id/actions";
 import { RatingLine } from "@/components/Ratings";
 import type { RatingStats } from "@/lib/ratings";
+import { PendingButton } from "@/components/PendingButton";
 
 type Request = {
   id: string;
@@ -166,10 +167,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
             </p>
             <div className="grid grid-cols-2 gap-2">
               <form action={takeSuggestedTime.bind(null, id, false)}>
-                <button className="btn-secondary w-full">Keep my time</button>
+                <PendingButton className="btn-secondary w-full" pendingLabel="Saving…">Keep my time</PendingButton>
               </form>
               <form action={takeSuggestedTime.bind(null, id, true)}>
-                <button className="btn-primary w-full">Use new time</button>
+                <PendingButton pendingLabel="Saving…">Use new time</PendingButton>
               </form>
             </div>
           </section>
@@ -256,10 +257,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                   {biggerCar(m) && <BiggerCarNote {...biggerCar(m)!} />}
                   <div className="grid grid-cols-2 gap-2">
                     <form action={respondToRequest.bind(null, id, r.id, false)}>
-                      <button className="btn-secondary w-full">Decline</button>
+                      <PendingButton className="btn-secondary w-full" pendingLabel="Declining…">Decline</PendingButton>
                     </form>
                     <form action={respondToRequest.bind(null, id, r.id, true)}>
-                      <button className="btn-primary w-full">Accept and chat</button>
+                      <PendingButton pendingLabel="Opening…">Accept and chat</PendingButton>
                     </form>
                   </div>
                 </div>
@@ -321,7 +322,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                     </div>
                     {!req && (
                       <form action={requestMatch.bind(null, id, m.trip_id)}>
-                        <button className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800">Ask to share</button>
+                        <PendingButton
+                          className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:bg-slate-400"
+                          pendingLabel="Sending…"
+                        >
+                          Ask to share
+                        </PendingButton>
                       </form>
                     )}
                   </div>

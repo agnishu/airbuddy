@@ -36,8 +36,15 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   // Asha hasn't scanned her boarding pass, and the card says so.
   await expect(card.getByText("Pass not verified")).toBeVisible();
   await expect(bela.page.getByText("Rao")).toHaveCount(0); // first name only, never the surname
+  // The button answers the tap at once ("Sending…"), even on a slow network, while the request is saved.
+  await bela.page.route("**/trips/*", async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
   await card.getByRole("button", { name: "Ask to share" }).click();
+  await expect(card.getByRole("button", { name: "Sending…" })).toBeDisabled();
   await expect(bela.page.getByText(/Request sent\. Asha has until/)).toBeVisible();
+  await bela.page.unroute("**/trips/*");
 
   // Asha's trip list shows the request; she accepts and the chat opens.
   await asha.page.goto("/trips");
@@ -55,6 +62,20 @@ test("two riders match, agree a plan in chat, book the cab and see the donation 
   await asha.page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(asha.page.getByText("I'm near Sony World, see you at 7:30?")).toBeVisible();
   await expect(asha.page.getByLabel("Message Bela")).toBeVisible();
+  // A message shows straight away. If it can't be saved it stays, marked "Not sent", and a tap sends it again.
+  await asha.page.route("**/rest/v1/messages*", (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 503, body: "{}" }) : route.continue(),
+  );
+  await asha.page.getByLabel("Message Bela").fill("Signal is weak here");
+  await asha.page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(asha.page.locator("p", { hasText: "Signal is weak here" })).toBeVisible();
+  await expect(asha.page.getByLabel("Message Bela")).toHaveValue("");
+  const retry = asha.page.getByRole("button", { name: "Not sent. Tap to try again" });
+  await expect(retry).toBeVisible();
+  await asha.page.unroute("**/rest/v1/messages*");
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(asha.page.locator("p", { hasText: "Signal is weak here" })).toHaveCount(1);
   // The chat says Bela's pass isn't verified, and her photo opens full screen.
   await expect(asha.page.getByText("Pass not verified")).toBeVisible();
   await asha.page.getByRole("button", { name: "See Bela's photo bigger" }).click();
