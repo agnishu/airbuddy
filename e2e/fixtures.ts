@@ -20,6 +20,8 @@ export const FLIGHTS: Record<string, { display: string; airline: string; legs: L
   },
   // Mumbai to Bengaluru, for trips from the airport.
   "6E5310": { display: "6E 5310", airline: "IndiGo", legs: [{ from: "BOM", to: "BLR", departs: "09:00", minutes: 105, terminal: "1" }] },
+  // Navi Mumbai to Bengaluru: Mumbai's second airport, for the two-airport flight board.
+  QP1402: { display: "QP 1402", airline: "Akasa Air", legs: [{ from: "NMI", to: "BLR", departs: "08:20", minutes: 100, terminal: "1" }] },
 };
 // "6E999" makes the stand-in answer "too many requests"; any other number answers "no such flight".
 

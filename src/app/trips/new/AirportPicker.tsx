@@ -11,7 +11,19 @@ function loadRows() {
 }
 
 /** Search box for an airport by city, airport name or code. Calls onChange with the IATA code. */
-export function AirportPicker({ value, onChange }: { value: string; onChange: (iata: string) => void }) {
+export function AirportPicker({
+  value,
+  onChange,
+  id = "airport",
+  required = true,
+  autoFocus = false,
+}: {
+  value: string;
+  onChange: (iata: string) => void;
+  id?: string;
+  required?: boolean;
+  autoFocus?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<AirportRow[] | null>(null);
   const [chosen, setChosen] = useState<Airport | null>(null);
@@ -47,8 +59,9 @@ export function AirportPicker({ value, onChange }: { value: string; onChange: (i
   return (
     <div className="relative">
       <input
-        id="airport"
+        id={id}
         className="field"
+        autoFocus={autoFocus}
         placeholder="City or airport, like Bengaluru"
         value={query}
         autoComplete="off"
@@ -59,7 +72,7 @@ export function AirportPicker({ value, onChange }: { value: string; onChange: (i
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
-        required
+        required={required}
       />
       {open && query.trim().length >= 2 && (
         <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">

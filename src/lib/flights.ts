@@ -7,8 +7,10 @@ import { externalUrl } from "@/lib/externalUrl";
 import { logError } from "@/lib/errorLog";
 import { getLimit } from "@/lib/limitSettings";
 import { flightKey, isFresh, riderCacheMinutes } from "@/lib/flightCache";
+import { boardCacheMinutes, boardKey, halfWindow, parseBoard, type BoardFlight, type Half } from "@/lib/flightBoard";
+import type { Direction } from "@/lib/rideTime";
 
-export type { Flight };
+export type { Flight, BoardFlight };
 
 // Each lookup costs 2 AeroDataBox units (the free Basic plan has 400 a month).
 // Shared (cached) lookups don't count. The admin sets the limits on the dashboard (src/lib/limits.ts).
@@ -171,6 +173,95 @@ export async function lookupFlight(
       .from("flight_cache")
       .upsert({ flight_number: key, flight_date: date, payload, fetched_at: new Date().toISOString() });
     return parseFlights(payload);
+  } finally {
+    await releaseFetch(db, key, date);
+  }
+}
+
+/** Board calls (Find my flight) this month, for their own share of the monthly lookups. */
+async function checkBoardLimit(db: Db) {
+  const limit = await getLimit("flight_boards_monthly");
+  const { count } = await db
+    .from("flight_lookups")
+    .select("id", { count: "exact", head: true })
+    .like("flight_number", "BOARD:%")
+    .gte("created_at", startOfMonthUtc());
+  if ((count ?? 0) >= limit) {
+    await logError(`[flights] Monthly limit of ${limit} flight board calls reached. Raise it on the admin page (Limits).`);
+    throw new FlightLookupError("Find my flight is busy right now. Type your flight number instead.");
+  }
+}
+
+async function fetchBoardFromApi(airport: string, direction: Direction, half: Half, date: string) {
+  const key = process.env.RAPIDAPI_KEY;
+  if (!key) throw new FlightLookupError("Find my flight isn't set up yet. Type your flight number instead.");
+  const { from, to } = halfWindow(date, half);
+  const params = new URLSearchParams({
+    direction: direction === "to_airport" ? "Departure" : "Arrival",
+    withLeg: "true",
+    withCancelled: "true",
+    withCodeshared: "true",
+    withCargo: "false",
+    withPrivate: "false",
+    withLocation: "false",
+  });
+  const res = await fetch(
+    externalUrl(`https://aerodatabox.p.rapidapi.com/flights/airports/iata/${airport}/${from}/${to}?${params}`),
+    { headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": "aerodatabox.p.rapidapi.com" }, cache: "no-store" },
+  );
+  if (res.status === 204 || res.status === 404) return { departures: [], arrivals: [] };
+  if (!res.ok) {
+    await logError(`[flights] AeroDataBox board returned HTTP ${res.status} for ${airport} ${direction} ${date} half ${half}`);
+    if (res.status === 400) throw new FlightLookupError("No flight board for that airport and day. Type your flight number instead.");
+    throw new FlightLookupError("Couldn't load the flight board. Try again or type your flight number.");
+  }
+  // Keep only what the board needs: the full answer can be a few hundred KB.
+  const payload = await res.json();
+  return { departures: [], arrivals: [], [direction === "to_airport" ? "departures" : "arrivals"]: parseBoard(payload, direction) };
+}
+
+/**
+ * Half a day of an airport's departures (trips to the airport) or arrivals (trips from it).
+ * One call is shared by every rider looking at the same airport, day, direction and half.
+ */
+export async function lookupBoard(airportRaw: string, date: string, direction: Direction, half: Half, userId: string | null): Promise<BoardFlight[]> {
+  const airport = airportRaw.toUpperCase();
+  if (!/^[A-Z]{3}$/.test(airport) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (half !== 0 && half !== 1)) {
+    throw new FlightLookupError("Pick a day, an airport and a time.");
+  }
+  const list = direction === "to_airport" ? "departures" : "arrivals";
+  const read = (payload: unknown) => ((payload as Record<string, BoardFlight[]> | null)?.[list] ?? []) as BoardFlight[];
+  const key = boardKey(airport, direction, half);
+  const maxAge = boardCacheMinutes(date);
+
+  const db = supabaseSecretKey() ? createServiceClient() : null;
+  if (!db) return read(await fetchBoardFromApi(airport, direction, half, date));
+
+  let cached = await readCache(db, key, date);
+  if (cached && isFresh(cached.fetched_at, maxAge)) return read(cached.payload);
+
+  if (!(await claimFetch(db, key, date))) {
+    for (let i = 0; i < WAIT_STEPS; i++) {
+      await new Promise((r) => setTimeout(r, WAIT_STEP_MS));
+      const latest = await readCache(db, key, date);
+      if (latest && isFresh(latest.fetched_at, maxAge)) return read(latest.payload);
+      if (latest) cached = latest;
+    }
+    if (cached) return read(cached.payload);
+  }
+
+  try {
+    try {
+      await checkBoardLimit(db);
+      await checkLimits(db, userId);
+    } catch (e) {
+      if (cached && e instanceof FlightLookupError) return read(cached.payload);
+      throw e;
+    }
+    await db.from("flight_lookups").insert({ user_id: userId, flight_number: key, flight_date: date });
+    const payload = await fetchBoardFromApi(airport, direction, half, date);
+    await db.from("flight_cache").upsert({ flight_number: key, flight_date: date, payload, fetched_at: new Date().toISOString() });
+    return read(payload);
   } finally {
     await releaseFetch(db, key, date);
   }

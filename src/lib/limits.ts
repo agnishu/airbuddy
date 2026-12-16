@@ -18,6 +18,13 @@ export const LIMITS = {
     fallback: 180,
     max: 1_000_000,
   },
+  flight_boards_monthly: {
+    label: "Find my flight boards a month",
+    help: "Airport boards fetched for Find my flight (2 AeroDataBox units each, shared by every rider for a day). Also counted in flight lookups a month.",
+    env: "FLIGHT_BOARDS_PER_MONTH",
+    fallback: 60,
+    max: 1_000_000,
+  },
   flight_lookups_per_rider_daily: {
     label: "Flight lookups per rider a day",
     help: "So one rider can't use up the month's lookups.",

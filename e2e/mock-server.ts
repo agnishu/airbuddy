@@ -38,6 +38,7 @@ function aeroEnd(iata: string, isoTime: string, terminal?: string) {
     BLR: { name: "Bengaluru Kempegowda", city: "Bengaluru", country: "IN", lat: 13.1986, lon: 77.7066 },
     DEL: { name: "Delhi Indira Gandhi", city: "Delhi", country: "IN", lat: 28.5562, lon: 77.1 },
     BOM: { name: "Mumbai Chhatrapati Shivaji", city: "Mumbai", country: "IN", lat: 19.0896, lon: 72.8656 },
+    NMI: { name: "Navi Mumbai International", city: "Navi Mumbai", country: "IN", lat: 18.99, lon: 73.07 },
     LHR: { name: "London Heathrow", city: "London", country: "GB", lat: 51.47, lon: -0.4543 },
   };
   const a = airports[iata];
@@ -58,6 +59,52 @@ function flightsFor(number: string, date: string) {
     departure: aeroEnd(leg.from, new Date(`${date}T${leg.departs}:00+05:30`).toISOString(), leg.terminal),
     arrival: aeroEnd(leg.to, new Date(new Date(`${date}T${leg.departs}:00+05:30`).getTime() + leg.minutes * 60_000).toISOString()),
   }));
+}
+
+/** "2026-12-16T04:30:00.000Z" as AeroDataBox's local IST time: "2026-12-16 10:00+05:30". */
+function istLocal(iso: string) {
+  const d = new Date(Date.parse(iso) + 330 * 60_000).toISOString();
+  return `${d.slice(0, 10)} ${d.slice(11, 16)}+05:30`;
+}
+
+/**
+ * An airport board (FIDS, withLeg=true) for /flights/airports/iata/<code>/<from>/<to>: every fixture
+ * leg that leaves (Departure) or lands (Arrival) there in the window, plus a codeshare and a cargo flight.
+ */
+function boardFor(code: string, from: string, to: string, direction: string) {
+  const date = from.slice(0, 10);
+  const start = Date.parse(`${from}:00+05:30`);
+  const end = Date.parse(`${to}:59+05:30`);
+  const withLocal = (iata: string, iso: string, terminal?: string) => {
+    const e = aeroEnd(iata, iso, terminal) as { scheduledTime: { utc: string; local?: string } };
+    e.scheduledTime.local = istLocal(iso);
+    return e;
+  };
+  const rows: unknown[] = [];
+  for (const flight of Object.values(FLIGHTS)) {
+    for (const leg of flight.legs) {
+      const dep = new Date(`${date}T${leg.departs}:00+05:30`).toISOString();
+      const arr = new Date(Date.parse(dep) + leg.minutes * 60_000).toISOString();
+      const here = direction === "Departure" ? leg.from : leg.to;
+      const at = Date.parse(direction === "Departure" ? dep : arr);
+      if (here !== code || at < start || at > end) continue;
+      const row = {
+        number: flight.display,
+        status: "Expected",
+        codeshareStatus: "IsOperator",
+        isCargo: false,
+        airline: { name: flight.airline, iata: flight.display.slice(0, 2) },
+        departure: withLocal(leg.from, dep, leg.terminal),
+        arrival: withLocal(leg.to, arr),
+      };
+      rows.push(row);
+      if (flight.display === "6E 2131") {
+        rows.push({ ...row, number: "QR 4774", codeshareStatus: "IsCodeshared", airline: { name: "Qatar Airways", iata: "QR" } });
+        rows.push({ ...row, number: "FX 5000", isCargo: true, airline: { name: "FedEx", iata: "FX" } });
+      }
+    }
+  }
+  return direction === "Departure" ? { departures: rows } : { arrivals: rows };
 }
 
 function placeComponents(p: (typeof PLACES)[number]) {
@@ -141,6 +188,8 @@ const server = createServer(async (req, res) => {
 
   // --- AeroDataBox (flight lookup) ---
   if (host === "aerodatabox.p.rapidapi.com") {
+    const b = path.match(/^\/flights\/airports\/iata\/([A-Z]{3})\/([\dT:-]{16})\/([\dT:-]{16})$/);
+    if (b) return json(res, 200, boardFor(b[1], b[2], b[3], q.get("direction") ?? "Both"));
     const m = path.match(/^\/flights\/number\/([^/]+)\/(\d{4}-\d{2}-\d{2})$/);
     if (m) {
       const number = decodeURIComponent(m[1]).toUpperCase();
