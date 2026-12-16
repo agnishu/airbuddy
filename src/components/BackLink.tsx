@@ -32,7 +32,6 @@ export function BackLink({ href }: { href: string }) {
   return (
     <Link
       href={href}
-      prefetch
       className="-ml-2 inline-flex min-h-11 shrink-0 touch-manipulation items-center gap-1 rounded-xl px-2 pr-3 text-base font-medium text-sky-700 select-none hover:bg-sky-50 active:scale-95 active:bg-sky-100"
     >
       <BackIcon />
