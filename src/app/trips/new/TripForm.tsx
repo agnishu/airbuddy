@@ -6,7 +6,7 @@ import { looksLikeFlightNumber, normalizeFlightNumber, suggestedLeaveBy, type Di
 import { createTrip } from "../actions";
 import { AddressInput, type ChosenAddress } from "./AddressInput";
 import { AirportPicker } from "./AirportPicker";
-import { FindMyFlight } from "./FindMyFlight";
+import { FindMyFlight, Spinner } from "./FindMyFlight";
 import type { BoardFlight } from "@/lib/flightBoard";
 import { AirportRiderCount } from "./AirportRiderCount";
 import { SafetyNote } from "@/components/SafetyNote";
@@ -89,6 +89,16 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     }, 50);
   }
 
+  /** Keep the flight card (or, while it's being found, the "Finding…" line) steady in view. */
+  function showFlightCard() {
+    setTimeout(() => {
+      const card = document.getElementById("flight-card") ?? document.getElementById("flight-status");
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      if (r.top < 80 || r.bottom > window.innerHeight) card.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+  }
+
   function pickLeg(i: number) {
     const f = flights?.[i];
     if (!f) return;
@@ -153,7 +163,10 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
         const i = Math.max(0, routeIndex);
         setLegIndex(i);
         applyFlightTime(toAirport ? found[i].departure.time : found[i].arrival.time);
-        goToNextField({ onlyIfIdle: !route });
+        // Picked on the board: show the flight found where the board was, without jumping on to
+        // the address and opening the keyboard. Typed: move on to the address as before.
+        if (route) showFlightCard();
+        else goToNextField({ onlyIfIdle: true });
       } else setLegIndex(null);
     } catch (e) {
       setFlights(null);
@@ -179,6 +192,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     resetFlight();
     setFlightNumber(f.number.replace(/^([A-Z0-9]{2})/, "$1 "));
     setFlightDate(f.flightDate);
+    // The board folds away: bring the "Finding…" line into view in its place.
+    showFlightCard();
     lookUp(f.number, f.flightDate, toAirport ? { from: airport, to: f.placeIata } : { from: f.placeIata, to: airport });
   }
 
@@ -302,10 +317,21 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
         </div>
 
         {!manual && !flight && !lookupError && !finding && (
-          <div className="flex items-center justify-between gap-3 text-sm">
-            <p className="text-slate-500" aria-live="polite">
-              {looking ? `Finding ${normalizeFlightNumber(flightNumber)}…` : flights ? "" : "We'll find your flight times for you."}
-            </p>
+          <div id="flight-status" className="flex scroll-mt-20 items-center justify-between gap-3 text-sm">
+            {looking ? (
+              <p
+                className="flex flex-1 items-center gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-3 font-medium text-sky-800"
+                role="status"
+                aria-live="polite"
+              >
+                <Spinner className="h-5 w-5 text-sky-700" />
+                Finding {normalizeFlightNumber(flightNumber)}…
+              </p>
+            ) : (
+              <p className="text-slate-500" aria-live="polite">
+                {flights ? "" : "We'll find your flight times for you."}
+              </p>
+            )}
             {/* Typing a flight in is a fallback: it only appears once a search has finished. */}
             {flights && !looking && (
               <button type="button" className="shrink-0 py-2 font-medium text-sky-700" onClick={() => setManual(true)}>
@@ -390,8 +416,9 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
           // Looks settled rather than tappable. Riders tap it anyway, so a tap moves them on to the address.
           <div
             role="group"
+            id="flight-card"
             aria-label="Your flight"
-            className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm"
+            className="flex scroll-mt-20 items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm"
             onClick={(e) => {
               if (!(e.target as HTMLElement).closest("button")) goToNextField();
             }}

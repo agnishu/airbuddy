@@ -32,6 +32,17 @@ function shortDate(date: string) {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+/** "Fri", "18" */
+function dayParts(date: string) {
+  const d = new Date(`${date}T12:00:00Z`);
+  return [d.toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }), String(d.getUTCDate())];
+}
+
+/** A small turning circle, for while something loads. */
+export function Spinner({ className = "" }: { className?: string }) {
+  return <span aria-hidden className={`inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent ${className}`} />;
+}
+
 function rememberedPlace(): Place | null {
   if (typeof window === "undefined") return null;
   try {
@@ -125,8 +136,13 @@ export function FindMyFlight({
 }) {
   const toAirport = direction === "to_airport";
   const tomorrow = addDays(today, 1);
+  // The two weeks after tomorrow, one tap each.
+  const laterDays = Array.from({ length: 12 }, (_, i) => addDays(today, i + 2));
   const [date, setDate] = useState<string | null>(null);
   const [otherDate, setOtherDate] = useState(false);
+  // A date further out, typed in the phone's own date box. Only used once "Show flights" is
+  // tapped: phones fill that box with today as soon as it opens.
+  const [laterDate, setLaterDate] = useState("");
   // The place the rider used last time comes pre-picked. (This only shows after a tap, so it
   // never renders on the server.)
   const [place, setPlace] = useState<Place | null>(rememberedPlace);
@@ -138,11 +154,11 @@ export function FindMyFlight({
   const [boards, setBoards] = useState<Record<string, Loaded>>({});
   const top = useRef<HTMLDivElement>(null);
 
-  // Keep the question being asked in view, below the sticky page header (scroll-mt), from the
-  // first one (the day) on.
+  // Bring the panel into view once, when it opens, below the sticky page header (scroll-mt).
+  // Not again on each step: the panel grows and shrinks in place, so the page stays still.
   useEffect(() => {
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [open]);
+  }, []);
 
   /** After a choice: close that row and open the next one still to choose. */
   function next(after: { date?: string; place?: Place; slot?: SlotId }) {
@@ -252,19 +268,56 @@ export function FindMyFlight({
             <Chip on={!otherDate && date === tomorrow} onClick={() => (setOtherDate(false), pickDate(tomorrow))}>
               Tomorrow
             </Chip>
-            <Chip on={otherDate} onClick={() => setOtherDate(true)}>
+            <Chip on={otherDate} onClick={() => setOtherDate(!otherDate)}>
               Other date
             </Chip>
           </Row>
           {otherDate && (
-            <input
-              type="date"
-              aria-label="Flight date"
-              className="field"
-              min={today}
-              value={date ?? ""}
-              onChange={(e) => e.target.value && pickDate(e.target.value)}
-            />
+            <div className="space-y-3">
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Next two weeks">
+                {laterDays.map((d) => {
+                  const [weekday, day] = dayParts(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={date === d}
+                      aria-label={shortDate(d)}
+                      onClick={() => pickDate(d)}
+                      className={`rounded-xl border py-1.5 text-center ${
+                        date === d ? "border-sky-700 bg-sky-700 text-white" : "border-slate-300 bg-white text-slate-700"
+                      }`}
+                    >
+                      <span className={`block text-[11px] font-medium uppercase ${date === d ? "text-sky-100" : "text-slate-500"}`}>{weekday}</span>
+                      <span className="block text-base font-semibold">{day}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div>
+                <label className="label" htmlFor="board-later-date">
+                  Later than that?
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="board-later-date"
+                    type="date"
+                    className="field h-[3.125rem] w-full min-w-0 flex-1 appearance-none"
+                    min={today}
+                    value={laterDate}
+                    onChange={(e) => setLaterDate(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary h-[3.125rem] shrink-0 px-4 text-sm"
+                    disabled={!laterDate || laterDate < today}
+                    onClick={() => pickDate(laterDate)}
+                  >
+                    Show flights
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </>
       )}
@@ -344,9 +397,25 @@ export function FindMyFlight({
 
       {ready &&
         (loading ? (
-          <p className="text-sm text-slate-500" aria-live="polite">
-            Loading {toAirport ? "departures" : "arrivals"}…
-          </p>
+          // Board-shaped, so the page doesn't jump when the flights arrive.
+          <div className="overflow-hidden rounded-xl bg-slate-900 text-slate-100" role="status" aria-live="polite">
+            <div className="flex items-center gap-2 bg-slate-800 px-3 py-2.5 text-sm font-medium text-amber-300">
+              <Spinner />
+              Loading {toAirport ? "departures" : "arrivals"} at {place.label}…
+            </div>
+            <div className="divide-y divide-slate-700/70">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex animate-pulse items-center gap-3 px-3 py-3">
+                  <span className="h-4 w-12 rounded bg-slate-700" />
+                  <span className="h-8 w-8 rounded-lg bg-slate-700" />
+                  <span className="flex-1 space-y-1.5">
+                    <span className="block h-3.5 w-2/3 rounded bg-slate-700" />
+                    <span className="block h-3 w-1/3 rounded bg-slate-800" />
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         ) : errors.length === keys.length ? (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{errors[0]}</p>
         ) : (
