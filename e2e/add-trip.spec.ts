@@ -71,6 +71,15 @@ test.describe("Adding a trip", () => {
     await expect(page).toHaveURL(/\/trips$/);
     await expect(page.getByText("Searching")).toBeVisible();
     await expect(page.getByRole("link", { name: /HAL 2nd Stage → BLR/ }).getByText("7:45", { exact: true })).toBeVisible();
+    // Opening the trip and tapping Back steps back to the list already loaded, which is still up to date.
+    await page.getByRole("link", { name: /HAL 2nd Stage → BLR/ }).click();
+    await expect(page).toHaveURL(/\/trips\/[^/]+$/);
+    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(/\/trips$/);
+    await expect(page.getByText("Searching")).toBeVisible();
+    // It stepped back in history (so Forward returns to the trip) rather than adding a new page on top.
+    await page.goForward();
+    await expect(page).toHaveURL(/\/trips\/[^/]+$/);
     expect(errors).toEqual([]);
   });
 
