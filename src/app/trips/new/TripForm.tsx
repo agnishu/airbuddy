@@ -6,6 +6,8 @@ import { looksLikeFlightNumber, normalizeFlightNumber, suggestedLeaveBy, type Di
 import { createTrip } from "../actions";
 import { AddressInput, type ChosenAddress } from "./AddressInput";
 import { AirportPicker } from "./AirportPicker";
+import { FindMyFlight } from "./FindMyFlight";
+import type { BoardFlight } from "@/lib/flightBoard";
 import { AirportRiderCount } from "./AirportRiderCount";
 import { SafetyNote } from "@/components/SafetyNote";
 import { BigTime } from "@/components/BigTime";
@@ -40,6 +42,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
   const [manual, setManual] = useState(false);
+  // "Find my flight": the airport board, for riders who don't know their flight number.
+  const [finding, setFinding] = useState(false);
   const [manualAirport, setManualAirport] = useState("");
   const [manualTerminal, setManualTerminal] = useState("");
   const [manualTime, setManualTime] = useState("");
@@ -116,23 +120,30 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const lastLookup = useRef("");
   const canLookUp = !manual && !flights && !looking && looksLikeFlightNumber(flightNumber) && !!flightDate;
 
-  async function lookUp() {
-    if (lookupKey === lastLookup.current && flights) return;
-    lastLookup.current = lookupKey;
+  /**
+   * Finds the flight by number. `route` (from Find my flight) says which leg the rider is on, so a
+   * through flight doesn't ask again.
+   */
+  async function lookUp(number = flightNumber, date = flightDate, route?: { from: string; to: string }) {
+    const key = `${normalizeFlightNumber(number)}|${date}|${direction}`;
+    if (key === lastLookup.current && flights) return;
+    lastLookup.current = key;
     setLooking(true);
     setLookupError(null);
     try {
-      const res = await fetch(`/api/flight?number=${encodeURIComponent(flightNumber)}&date=${flightDate}`);
+      const res = await fetch(`/api/flight?number=${encodeURIComponent(number)}&date=${date}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       if (data.flights.length === 0) throw new Error("No flight found with that number on that date.");
-      setFlights(data.flights);
-      // One leg: use it. Several (a through flight): the rider picks theirs.
-      if (data.flights.length === 1) {
-        setLegIndex(0);
-        const only: Flight = data.flights[0];
-        applyFlightTime(toAirport ? only.departure.time : only.arrival.time);
-        goToNextField({ onlyIfIdle: true });
+      const found: Flight[] = data.flights;
+      setFlights(found);
+      const routeIndex = route ? found.findIndex((f) => f.departure.iata === route.from && f.arrival.iata === route.to) : -1;
+      // One leg (or the one picked on the board): use it. Several: the rider picks theirs.
+      if (found.length === 1 || routeIndex >= 0) {
+        const i = Math.max(0, routeIndex);
+        setLegIndex(i);
+        applyFlightTime(toAirport ? found[i].departure.time : found[i].arrival.time);
+        goToNextField({ onlyIfIdle: !route });
       } else setLegIndex(null);
     } catch (e) {
       setFlights(null);
@@ -150,6 +161,16 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lookUp reads the same state as lookupKey
   }, [canLookUp, lookupKey]);
+
+  /** A flight tapped on the Find my flight board: fill in its number and date, then look it up as usual. */
+  function pickFromBoard(f: BoardFlight, airport: string) {
+    setFinding(false);
+    setManual(false);
+    resetFlight();
+    setFlightNumber(f.number.replace(/^([A-Z0-9]{2})/, "$1 "));
+    setFlightDate(f.flightDate);
+    lookUp(f.number, f.flightDate, toAirport ? { from: airport, to: f.placeIata } : { from: f.placeIata, to: airport });
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -268,7 +289,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
           </div>
         </div>
 
-        {!manual && !flight && !lookupError && (
+        {!manual && !flight && !lookupError && !finding && (
           <div className="flex items-center justify-between gap-3 text-sm">
             <p className="text-slate-500" aria-live="polite">
               {looking ? `Finding ${normalizeFlightNumber(flightNumber)}…` : flights ? "" : "We'll find your flight times for you."}
@@ -280,6 +301,33 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
               </button>
             )}
           </div>
+        )}
+
+        {!manual && !flight && !looking && !finding && (
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-left text-sm"
+            onClick={() => setFinding(true)}
+          >
+            <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 shrink-0 text-sky-700">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+            </svg>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-sky-800">Don&apos;t know your flight number?</span>
+              <span className="block text-slate-600">Find my flight on the {toAirport ? "departures" : "arrivals"} board</span>
+            </span>
+            <span aria-hidden className="text-sky-700">›</span>
+          </button>
+        )}
+
+        {finding && !manual && (
+          <FindMyFlight
+            direction={direction}
+            today={today}
+            onPick={pickFromBoard}
+            onClose={() => setFinding(false)}
+          />
         )}
 
         {lookupError && (

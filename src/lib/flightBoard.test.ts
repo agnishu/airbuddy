@@ -1,0 +1,90 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { boardKey, filterBoard, halfOf, halfWindow, parseBoard, slotAt, stillRelevant } from "./flightBoard.ts";
+
+const end = (iata: string, city: string, local: string, utc: string, terminal?: string) => ({
+  airport: { iata, municipalityName: city, name: `${city} airport` },
+  scheduledTime: { local, utc },
+  ...(terminal ? { terminal } : {}),
+});
+
+const blrDel = {
+  number: "6E 2131",
+  status: "Expected",
+  codeshareStatus: "IsOperator",
+  isCargo: false,
+  airline: { name: "IndiGo", iata: "6E" },
+  departure: end("BLR", "Bengaluru", "2026-12-17 10:00+05:30", "2026-12-17 04:30Z", "1"),
+  arrival: end("DEL", "Delhi", "2026-12-17 12:45+05:30", "2026-12-17 07:15Z"),
+};
+
+test("departures board: operating flight with its codeshares, no cargo", () => {
+  const payload = {
+    departures: [
+      blrDel,
+      { ...blrDel, number: "QR 4774", codeshareStatus: "IsCodeshared", airline: { name: "Qatar Airways", iata: "QR" } },
+      { ...blrDel, number: "FX 1", isCargo: true },
+      {
+        ...blrDel,
+        number: "AI 505",
+        status: "Canceled",
+        airline: { name: "Air India", iata: "AI" },
+        departure: end("BLR", "Bengaluru", "2026-12-17 06:10+05:30", "2026-12-17 00:40Z", "2"),
+        arrival: end("BOM", "Mumbai", "2026-12-17 07:50+05:30", "2026-12-17 02:20Z"),
+      },
+    ],
+  };
+  const rows = parseBoard(payload, "to_airport");
+  assert.equal(rows.length, 2);
+  assert.deepEqual(
+    rows.map((r) => [r.number, r.time, r.place, r.placeIata, r.flightDate, r.cancelled, r.alsoAs.join()]),
+    [
+      ["AI505", "06:10", "Mumbai", "BOM", "2026-12-17", true, ""],
+      ["6E2131", "10:00", "Delhi", "DEL", "2026-12-17", false, "QR4774"],
+    ],
+  );
+  assert.equal(rows[1].terminal, "1");
+  assert.equal(rows[1].airlineCode, "6E");
+});
+
+test("arrivals board: time is landing time, date is the day it took off", () => {
+  const overnight = {
+    ...blrDel,
+    number: "BA 119",
+    airline: { name: "British Airways", iata: "BA" },
+    departure: end("LHR", "London", "2026-12-16 21:00+00:00", "2026-12-16 21:00Z"),
+    arrival: end("BLR", "Bengaluru", "2026-12-17 11:45+05:30", "2026-12-17 06:15Z", "2"),
+  };
+  const [row] = parseBoard({ arrivals: [overnight] }, "from_airport");
+  assert.equal(row.time, "11:45");
+  assert.equal(row.place, "London");
+  assert.equal(row.flightDate, "2026-12-16");
+  assert.deepEqual(parseBoard({ departures: [overnight] }, "from_airport"), []);
+  assert.deepEqual(parseBoard(null, "to_airport"), []);
+});
+
+test("slots, halves and filters", () => {
+  assert.equal(slotAt(3), "early");
+  assert.equal(slotAt(11), "morning");
+  assert.equal(slotAt(12), "afternoon");
+  assert.equal(slotAt(23), "evening");
+  assert.equal(halfOf("morning"), 0);
+  assert.equal(halfOf("evening"), 1);
+  assert.deepEqual(halfWindow("2026-12-17", 1), { from: "2026-12-17T12:00", to: "2026-12-17T23:59" });
+  assert.equal(boardKey("blr", "from_airport", 1), "BOARD:BLR:A:1");
+
+  const rows = parseBoard({ departures: [blrDel] }, "to_airport");
+  assert.equal(filterBoard(rows, "morning", null).length, 1);
+  assert.equal(filterBoard(rows, "morning", "6E").length, 1);
+  assert.equal(filterBoard(rows, "morning", "AI").length, 0);
+  assert.equal(filterBoard(rows, "morning", "other").length, 0);
+  assert.equal(filterBoard(rows, "afternoon", null).length, 0);
+});
+
+test("gone flights are hidden", () => {
+  const rows = parseBoard({ departures: [blrDel] }, "to_airport");
+  assert.equal(stillRelevant(rows, "to_airport", new Date("2026-12-17T04:00:00Z")).length, 1);
+  assert.equal(stillRelevant(rows, "to_airport", new Date("2026-12-17T05:00:00Z")).length, 0);
+  // Arrivals stay for two hours after landing.
+  assert.equal(stillRelevant(rows, "from_airport", new Date("2026-12-17T06:00:00Z")).length, 1);
+});

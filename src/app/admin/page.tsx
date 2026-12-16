@@ -155,13 +155,14 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const otpNotice = typeof otp === "string" ? otp : undefined;
   const limitNotice = typeof limitParam === "string" ? LIMIT_NOTICES[limitParam] : undefined;
   const limitNoticeFor = typeof which === "string" && which in LIMITS ? LIMITS[which as LimitName].label : null;
-  const [stats, riders, openTrips, confirmedTrips, sms, flights, idChecks, idVerified, feedbackNew, feedbackDone, errors, reports, reportCount, jobs, pausedRiders] = await Promise.all([
+  const [stats, riders, openTrips, confirmedTrips, sms, flights, boards, idChecks, idVerified, feedbackNew, feedbackDone, errors, reports, reportCount, jobs, pausedRiders] = await Promise.all([
     db.from("daily_stats").select("day, metric, count").gte("day", new Date(now.getTime() - 31 * 86_400_000).toISOString().slice(0, 10)),
     db.from("profiles").select("id", { count: "exact", head: true }),
     db.from("trips").select("id", { count: "exact", head: true }).eq("status", "open").gte("ride_time", nowIso),
     db.from("trips").select("id", { count: "exact", head: true }).eq("status", "matched").gte("ride_time", nowIso),
     db.from("phone_verifications").select("id", { count: "exact", head: true }).gte("created_at", ago(24)),
     db.from("flight_lookups").select("id", { count: "exact", head: true }).gte("created_at", startOfMonthUtc()),
+    db.from("flight_lookups").select("id", { count: "exact", head: true }).like("flight_number", "BOARD:%").gte("created_at", startOfMonthUtc()),
     db.from("id_checks").select("id", { count: "exact", head: true }).gte("created_at", startOfMonthUtc()),
     db.from("profiles").select("id", { count: "exact", head: true }).not("id_verified_at", "is", null),
     db.from("feedback").select("id, kind, message, page, device, status, created_at, profiles(full_name)").eq("status", "new").order("created_at", { ascending: false }).limit(50),
@@ -482,6 +483,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
             hint={`About ₹${Math.round((sms.count ?? 0) * 0.3)} at ₹0.30 a code.`}
           />
           <LimitCard name="flight_lookups_monthly" limit={limits.flight_lookups_monthly} used={flights.count ?? 0} usedLabel="Flight lookups this month" />
+          <LimitCard
+            name="flight_boards_monthly"
+            limit={limits.flight_boards_monthly}
+            used={boards.count ?? 0}
+            usedLabel="Find my flight boards this month"
+          />
           <LimitCard name="flight_lookups_per_rider_daily" limit={limits.flight_lookups_per_rider_daily} />
           <LimitCard
             name="id_checks_monthly"

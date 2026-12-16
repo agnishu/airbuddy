@@ -202,4 +202,63 @@ test.describe("Riders at the airport", () => {
     await expect(second.page.getByTestId("airport-rider-count")).toHaveText("1 person is looking for a ride buddy to IXZ.");
     expect(second.errors).toEqual([]);
   });
+
+  test("Find my flight: pick the day, airport, time and airline, then tap the flight on the board", async ({ rider }) => {
+    const { page, errors } = await rider({ name: "Meera Iyer" });
+    await openNewTrip(page);
+    await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
+    const finder = page.getByRole("region", { name: "Find my flight" });
+    await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
+    await expect(finder.getByText("Choose the airport you fly from.")).toBeVisible();
+    await finder.getByRole("group", { name: "Flying from" }).getByRole("button", { name: "Bengaluru" }).click();
+    await finder.getByRole("button", { name: "Morning, 6 AM–12" }).click();
+
+    // Departures board: both morning flights, the cargo flight left out, the codeshare folded in.
+    const board = finder.getByRole("list", { name: "Departures" });
+    await expect(board.getByRole("button")).toHaveCount(2);
+    await expect(board.getByText("FX 5000")).toHaveCount(0);
+    const airlines = finder.getByRole("group", { name: "Airline" });
+    await expect(airlines.getByRole("button", { name: "All 2" })).toBeVisible();
+    await airlines.getByRole("button", { name: "IndiGo 1" }).click();
+    await expect(board.getByRole("button")).toHaveCount(1);
+    const row = board.getByRole("button", { name: /10:00.*Delhi/ });
+    await expect(row.getByText(/also QR4774/)).toBeVisible();
+    await row.click();
+
+    // The same "Flight found" card as typing the number, with the number and date filled in.
+    await expect(finder).toHaveCount(0);
+    const card = page.getByRole("group", { name: "Your flight" });
+    await expect(card.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
+    await expect(page.getByLabel("Flight number")).toHaveValue("6E 2131");
+    await expect(page.getByLabel("Departure date")).toHaveValue(tomorrow());
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:30`);
+
+    // A through flight picked on the board doesn't ask which route again.
+    await card.getByRole("button", { name: "Change" }).click();
+    await page.getByLabel("Flight number").fill("");
+    await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
+    // Bengaluru is remembered.
+    await expect(finder.getByRole("group", { name: "Flying from" }).getByRole("button", { name: "Bengaluru" })).toHaveAttribute("aria-pressed", "true");
+    await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
+    await finder.getByRole("button", { name: "Morning, 6 AM–12" }).click();
+    await finder.getByRole("list", { name: "Departures" }).getByRole("button", { name: /06:00.*Delhi/ }).click();
+    await expect(card.getByText("Air India AI101: BLR → DEL")).toBeVisible();
+    await expect(page.getByText("This flight number flies more than one route that day.")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("Find my flight from the airport shows the arrivals board", async ({ rider }) => {
+    const { page, errors } = await rider({ name: "Kiran Rao" });
+    await openNewTrip(page);
+    await page.getByRole("button", { name: "From the airport" }).click();
+    await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
+    const finder = page.getByRole("region", { name: "Find my flight" });
+    await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
+    await finder.getByRole("group", { name: "Landing at" }).getByRole("button", { name: "Bengaluru" }).click();
+    await finder.getByRole("button", { name: "Morning, 6 AM–12" }).click();
+    const board = finder.getByRole("list", { name: "Arrivals" });
+    await board.getByRole("button", { name: /10:45.*Mumbai/ }).click();
+    await expect(page.getByRole("group", { name: "Your flight" }).getByText("IndiGo 6E5310: BOM → BLR")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
 });

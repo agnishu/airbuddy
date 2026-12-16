@@ -53,6 +53,7 @@ hosted on Vercel.
    `RAPIDAPI_KEY`. Each lookup of a new flight and date costs 2 units; every rider on the same flight and date shares one lookup (refreshed after 6 hours on the day, 12 hours for the next two days, 24 hours further out), and the delay re-check reuses it when it is under 30 minutes old.
    The free Basic plan (400 units, about 200 lookups a month, non-commercial) is enough to test; Pro (5,000 units,
    about 2,500 lookups) suits launch. Set `FLIGHT_LOOKUPS_PER_MONTH` to match your plan (default 180).
+   "Find my flight" (browse an airport's departures or arrivals board) also costs 2 units per half-day board, shared by every rider for 12 hours (today) or 24 hours (later days); its own cap is `FLIGHT_BOARDS_PER_MONTH` (default 60), also editable on the admin page.
 6. **Notifications (web push)**: run `npx web-push generate-vapid-keys` and put the public key in
    `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and the private key in `VAPID_PRIVATE_KEY` (redeploy after adding, since the public key is
    built in). Riders get alerts for new matches, requests, replies, chat messages, plans and cancellations. On iPhone, alerts
