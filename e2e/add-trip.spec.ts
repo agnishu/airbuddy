@@ -220,6 +220,12 @@ test.describe("Riders at the airport", () => {
     const choices = finder.getByRole("group", { name: "Your choices" });
     // The first question (the day) is in view, not hidden under the page header.
     await expect(finder.getByRole("group", { name: "Day" })).toBeInViewport({ ratio: 1 });
+    // "Other date" shows the next two weeks as one-tap days, and a date box that only counts
+    // once "Show flights" is tapped (phones put today in it as soon as it opens).
+    await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Other date" }).click();
+    await expect(finder.getByRole("group", { name: "Next two weeks" }).getByRole("button")).toHaveCount(12);
+    await expect(finder.getByRole("button", { name: "Show flights" })).toBeDisabled();
+    await expect(finder.getByRole("group", { name: "Day" })).toBeVisible();
     // One question at a time; each answer folds into a pill.
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
     await expect(finder.getByRole("group", { name: "Day" })).toHaveCount(0);
@@ -256,6 +262,9 @@ test.describe("Riders at the airport", () => {
     await expect(page.getByLabel("Flight number")).toHaveValue("6E 2131");
     await expect(page.getByLabel("Departure date")).toHaveValue(tomorrow());
     await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:30`);
+    // The card stays in view where the board was; no jump to the address (and no keyboard).
+    await expect(card).toBeInViewport();
+    await expect(page.getByLabel("Pickup address")).not.toBeFocused();
 
     // A through flight picked on the board doesn't ask which route again.
     await card.getByRole("button", { name: "Change" }).click();
