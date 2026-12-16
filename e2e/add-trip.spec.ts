@@ -18,10 +18,19 @@ test.describe("Adding a trip", () => {
     const card = page.getByRole("group", { name: "Your flight" });
     await expect(card.getByText("Flight found")).toBeVisible();
     await expect(page.getByLabel("Pickup address")).toBeFocused();
-    // Tapping the card also moves on; "Change" goes back to the flight number.
-    await card.getByRole("button", { name: "Change" }).click();
-    await expect(page.getByLabel("Flight number")).toBeFocused();
+    // Tapping the card also moves on.
     await card.getByText("IndiGo 6E2131: BLR → DEL").click();
+    await expect(page.getByLabel("Pickup address")).toBeFocused();
+    // "Change" starts over: an empty flight number and Find my flight, the date kept.
+    await card.getByRole("button", { name: "Change" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByLabel("Flight number")).toHaveValue("");
+    await expect(page.getByLabel("Flight number")).toBeFocused();
+    await expect(page.getByRole("button", { name: /Don.t know your flight number/ })).toBeVisible();
+    await expect(page.getByLabel("Departure date")).toHaveValue(tomorrow());
+    await page.getByLabel("Flight number").fill("6E 2131");
+    await expect(card.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
+    await card.click();
     await expect(page.getByLabel("Pickup address")).toBeFocused();
     // 10:00 departure → leave home 2.5 hours earlier, shown big and easy to nudge.
     await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:30`);
@@ -209,6 +218,8 @@ test.describe("Riders at the airport", () => {
     await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
     const finder = page.getByRole("region", { name: "Find my flight" });
     const choices = finder.getByRole("group", { name: "Your choices" });
+    // The first question (the day) is in view, not hidden under the page header.
+    await expect(finder.getByRole("group", { name: "Day" })).toBeInViewport({ ratio: 1 });
     // One question at a time; each answer folds into a pill.
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
     await expect(finder.getByRole("group", { name: "Day" })).toHaveCount(0);
@@ -248,7 +259,6 @@ test.describe("Riders at the airport", () => {
 
     // A through flight picked on the board doesn't ask which route again.
     await card.getByRole("button", { name: "Change" }).click();
-    await page.getByLabel("Flight number").fill("");
     await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
     // Bengaluru is remembered, so it goes straight to the time.

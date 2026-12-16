@@ -138,9 +138,11 @@ export function FindMyFlight({
   const [boards, setBoards] = useState<Record<string, Loaded>>({});
   const top = useRef<HTMLDivElement>(null);
 
+  // Keep the question being asked in view, below the sticky page header (scroll-mt), from the
+  // first one (the day) on.
   useEffect(() => {
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
+  }, [open]);
 
   /** After a choice: close that row and open the next one still to choose. */
   function next(after: { date?: string; place?: Place; slot?: SlotId }) {
@@ -221,7 +223,7 @@ export function FindMyFlight({
   const showTime = open !== "time" && !!slotInfo;
 
   return (
-    <div ref={top} className="card scroll-mt-4 space-y-4" role="region" aria-label="Find my flight">
+    <div ref={top} className="card scroll-mt-20 space-y-4" role="region" aria-label="Find my flight">
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-semibold">Find my flight</p>
