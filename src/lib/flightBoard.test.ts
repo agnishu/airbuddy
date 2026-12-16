@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardKey, filterBoard, halfOf, halfWindow, parseBoard, slotAt, stillRelevant } from "./flightBoard.ts";
+import { boardKey, searchBoard, filterBoard, halfOf, halfWindow, parseBoard, slotAt, stillRelevant } from "./flightBoard.ts";
 
 const end = (iata: string, city: string, local: string, utc: string, terminal?: string) => ({
   airport: { iata, municipalityName: city, name: `${city} airport` },
@@ -87,4 +87,10 @@ test("gone flights are hidden", () => {
   assert.equal(stillRelevant(rows, "to_airport", new Date("2026-12-17T05:00:00Z")).length, 0);
   // Arrivals stay for two hours after landing.
   assert.equal(stillRelevant(rows, "from_airport", new Date("2026-12-17T06:00:00Z")).length, 1);
+});
+
+test("search by city, code, flight number or airline", () => {
+  const rows = parseBoard({ departures: [blrDel, { ...blrDel, number: "QR 4774", codeshareStatus: "IsCodeshared", airline: { name: "Qatar Airways", iata: "QR" } }] }, "to_airport");
+  for (const q of ["del", "Delhi", "DEL", "6E 2131", "6e2131", "qr4774", "indigo", " "]) assert.equal(searchBoard(rows, q).length, 1, q);
+  for (const q of ["mumbai", "elhi", "AI"]) assert.equal(searchBoard(rows, q).length, 0, q);
 });

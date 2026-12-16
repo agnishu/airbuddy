@@ -198,6 +198,24 @@ export function filterBoard(flights: BoardFlight[], slot: SlotId, airline: strin
   });
 }
 
+/**
+ * Rows matching what the rider typed: the other city or its code, the flight number (with or
+ * without a space, codeshares too) or the airline.
+ */
+export function searchBoard(flights: BoardFlight[], query: string) {
+  const q = query.trim().toLowerCase();
+  if (!q) return flights;
+  const compact = q.replace(/[\s-]/g, "");
+  return flights.filter(
+    (f) =>
+      f.place.toLowerCase().split(/[\s(),/-]+/).some((w) => w.startsWith(q)) ||
+      f.place.toLowerCase().startsWith(q) ||
+      f.placeIata.toLowerCase() === q ||
+      [f.number, ...f.alsoAs].some((n) => n.toLowerCase().startsWith(compact)) ||
+      f.airline.toLowerCase().startsWith(q),
+  );
+}
+
 /** Hides departures that have already left, and arrivals that landed more than two hours ago. */
 export function stillRelevant(flights: BoardFlight[], direction: Direction, now: Date = new Date()) {
   const cutoff = now.getTime() - (direction === "to_airport" ? 0 : 2 * 3_600_000);

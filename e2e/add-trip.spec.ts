@@ -224,6 +224,13 @@ test.describe("Riders at the airport", () => {
     await expect(board.getByText("FX 5000")).toHaveCount(0);
     const airlines = finder.getByRole("group", { name: "Airline" });
     await expect(airlines.getByRole("button", { name: "All 2" })).toBeVisible();
+    // Typing where you're flying to narrows the board.
+    const search = finder.getByRole("searchbox", { name: /Search where you.re flying to/ });
+    await search.fill("del");
+    await expect(board.getByRole("button")).toHaveCount(2);
+    await search.fill("mumbai");
+    await expect(finder.getByText('No flights to "mumbai" in this time.', { exact: false })).toBeVisible();
+    await search.fill("");
     await airlines.getByRole("button", { name: "IndiGo 1" }).click();
     await expect(board.getByRole("button")).toHaveCount(1);
     const row = board.getByRole("button", { name: /10:00.*Delhi/ });

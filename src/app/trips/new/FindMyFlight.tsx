@@ -8,6 +8,7 @@ import {
   airlineColor,
   filterBoard,
   halfOf,
+  searchBoard,
   stillRelevant,
   type BoardFlight,
   type SlotId,
@@ -133,6 +134,7 @@ export function FindMyFlight({
   const [slot, setSlot] = useState<SlotId | null>(null);
   const [open, setOpen] = useState<Step | null>("day");
   const [airline, setAirline] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [boards, setBoards] = useState<Record<string, Loaded>>({});
   const top = useRef<HTMLDivElement>(null);
 
@@ -206,7 +208,7 @@ export function FindMyFlight({
         ).sort((a, b) => a.at.localeCompare(b.at) || a.number.localeCompare(b.number))
       : [];
   const inSlot = slot ? filterBoard(all, slot, null) : [];
-  const shown = slot ? filterBoard(all, slot, airline) : [];
+  const shown = slot ? searchBoard(filterBoard(all, slot, airline), query) : [];
   const count = (code: string) => (slot ? filterBoard(inSlot, slot, code).length : 0);
   const others = count("other");
   const slotInfo = SLOTS.find((s) => s.id === slot);
@@ -320,6 +322,18 @@ export function FindMyFlight({
         </Row>
       )}
 
+      {ready && !loading && inSlot.length > 0 && (
+        <input
+          type="search"
+          className="field"
+          aria-label={toAirport ? "Search where you're flying to, or the flight number" : "Search where you're flying from, or the flight number"}
+          placeholder={toAirport ? "Flying to? City or flight number" : "Flying from? City or flight number"}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          enterKeyHint="search"
+        />
+      )}
+
       {ready &&
         (loading ? (
           <p className="text-sm text-slate-500" aria-live="polite">
@@ -338,7 +352,9 @@ export function FindMyFlight({
             </div>
             {errors.length > 0 && <p className="bg-amber-900/40 px-3 py-2 text-xs text-amber-200">Some flights couldn&apos;t load: {errors[0]}</p>}
             {shown.length === 0 ? (
-              <p className="px-3 py-4 text-sm text-slate-300">No {toAirport ? "departures" : "arrivals"} in this time. Try another time or airline.</p>
+              <p className="px-3 py-4 text-sm text-slate-300">{query.trim()
+                  ? `No ${toAirport ? "flights to" : "flights from"} "${query.trim()}" in this time. Check the spelling, or try another time or airline.`
+                  : `No ${toAirport ? "departures" : "arrivals"} in this time. Try another time or airline.`}</p>
             ) : (
               <ul className="max-h-[26rem] divide-y divide-slate-700/70 overflow-y-auto" aria-label={toAirport ? "Departures" : "Arrivals"}>
                 {shown.map((f) => (
