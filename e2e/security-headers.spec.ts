@@ -22,5 +22,5 @@ test("a full ride flow runs without the security policy blocking anything", asyn
   // if the policy blocked a script, a photo, a WebAssembly file or a Supabase connection on the way.
   const asha = await rider({ name: "Asha CSP", gender: "Woman" });
   await asha.page.goto("/trips/new");
-  await expect(asha.page.getByLabel(/Flight number/i)).toBeVisible();
+  await expect(asha.page.getByRole("region", { name: "Find my flight" })).toBeVisible();
 });

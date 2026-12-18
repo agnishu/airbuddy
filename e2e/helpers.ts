@@ -70,10 +70,17 @@ export async function ready(page: Page, selector: string) {
   );
 }
 
-/** Opens the Add trip form, ready to type in. */
+/** Opens the Add trip form and taps "Type it instead", ready to type a flight number in. */
 export async function openNewTrip(page: Page) {
-  await page.goto("/trips/new");
+  await openFinder(page);
+  await page.getByRole("button", { name: /Type it instead/ }).click();
   await ready(page, "#flight");
+}
+
+/** Opens the Add trip form as riders first see it: on Find your flight. */
+export async function openFinder(page: Page) {
+  await page.goto("/trips/new");
+  await ready(page, "[aria-pressed]");
 }
 
 /** Logs in with a phone number through the real login screen (the stand-in SMS service accepts OTP_CODE). */
