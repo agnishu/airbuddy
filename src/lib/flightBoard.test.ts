@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardKey, searchBoard, topPlaces, filterBoard, halfOf, halfWindow, parseBoard, slotAt, stillRelevant } from "./flightBoard.ts";
+import { boardKey, boardLegs, searchBoard, topPlaces, filterBoard, halfOf, halfWindow, parseBoard, slotAt, stillRelevant } from "./flightBoard.ts";
 
 const end = (iata: string, city: string, local: string, utc: string, terminal?: string) => ({
   airport: { iata, municipalityName: city, name: `${city} airport` },
@@ -105,4 +105,16 @@ test("busiest destinations first", () => {
     });
   const rows = parseBoard({ departures: [to("DEL", "Delhi", 1), to("BOM", "Mumbai", 2), to("DEL", "Delhi", 3), to("HYD", "Hyderabad", 4)] }, "to_airport");
   assert.deepEqual(topPlaces(rows, 2).map((p) => [p.iata, p.count]), [["DEL", 2], ["HYD", 1]]);
+});
+
+test("board legs: kept in the lookup's shape, the board's own airport filled in, no cargo", async () => {
+  const { parseFlights } = await import("./flightParse.ts");
+  const noOwnAirport = { ...blrDel, number: "SG 8169", departure: { scheduledTime: blrDel.departure.scheduledTime, terminal: "1" } };
+  const legs = boardLegs({ departures: [blrDel, { ...blrDel, number: "FX 1", isCargo: true }, noOwnAirport] }, "to_airport", "BLR");
+  assert.deepEqual(legs.map((l) => l.number), ["6E2131", "SG8169"]);
+  const [flight] = parseFlights([legs[1]]);
+  assert.equal(flight.departure.iata, "BLR");
+  assert.equal(flight.departure.terminal, "1");
+  assert.equal(flight.arrival.iata, "DEL");
+  assert.equal(flight.departure.time, "2026-12-17T04:30:00.000Z");
 });

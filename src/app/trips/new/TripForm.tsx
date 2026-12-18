@@ -48,6 +48,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const finding = !typing && !manual;
   // Bumped by "Change" on the flight card, so lookups after it count as new.
   const [round, setRound] = useState(0);
+  // The leg picked on the board: its saved copy is used, so the pick costs no lookup.
+  const [boardRoute, setBoardRoute] = useState<{ from: string; to: string } | null>(null);
   const [manualAirport, setManualAirport] = useState("");
   const [manualTerminal, setManualTerminal] = useState("");
   const [manualTime, setManualTime] = useState("");
@@ -136,6 +138,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   }
 
   function resetFlight() {
+    setBoardRoute(null);
     setFlights(null);
     setLegIndex(null);
     setPickingLeg(false);
@@ -162,7 +165,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     setLooking(true);
     setLookupError(null);
     try {
-      const res = await fetch(`/api/flight?number=${encodeURIComponent(number)}&date=${date}`);
+      const res = await fetch(`/api/flight?number=${encodeURIComponent(number)}&date=${date}${route ? `&from=${route.from}&to=${route.to}` : ""}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       if (data.flights.length === 0) throw new Error("No flight found with that number on that date.");
@@ -202,9 +205,11 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     resetFlight();
     setFlightNumber(f.number.replace(/^([A-Z0-9]{2})/, "$1 "));
     setFlightDate(f.flightDate);
+    const route = toAirport ? { from: airport, to: f.placeIata } : { from: f.placeIata, to: airport };
+    setBoardRoute(route);
     // The board folds away: bring the "Finding…" line into view in its place.
     showFlightCard();
-    lookUp(f.number, f.flightDate, toAirport ? { from: airport, to: f.placeIata } : { from: f.placeIata, to: airport });
+    lookUp(f.number, f.flightDate, route);
   }
 
   function submit(e: React.FormEvent) {
@@ -245,6 +250,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
         flightNumber,
         flightDate,
         legIndex: manual ? null : legIndex,
+        route: manual ? undefined : (boardRoute ?? undefined),
         manual: manual
           ? {
               airportIata: manualAirport,

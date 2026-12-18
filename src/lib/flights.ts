@@ -7,7 +7,9 @@ import { externalUrl } from "@/lib/externalUrl";
 import { logError } from "@/lib/errorLog";
 import { getLimit } from "@/lib/limitSettings";
 import { flightKey, isFresh, riderCacheMinutes } from "@/lib/flightCache";
-import { boardCacheMinutes, boardKey, halfWindow, parseBoard, type BoardFlight, type Half } from "@/lib/flightBoard";
+import { boardCacheMinutes, boardKey, boardLegs, halfWindow, parseBoard, type BoardFlight, type Half, type RawLeg } from "@/lib/flightBoard";
+import airportRows from "@/lib/airports.json";
+import type { AirportRow } from "@/lib/airportSearch";
 import type { Direction } from "@/lib/rideTime";
 
 export type { Flight, BoardFlight };
@@ -77,6 +79,11 @@ type LookupOptions = {
   monthShare?: number;
   /** When a fresh lookup isn't possible, settle for an older one (riders yes, delay re-checks no). */
   allowStale?: boolean;
+  /**
+   * The leg the rider picked on Find my flight. When no fresh shared lookup has it, the leg
+   * saved with the board is used, so picking from the board makes no second call.
+   */
+  route?: { from: string; to: string };
 };
 
 const WAIT_STEP_MS = 400;
@@ -117,7 +124,7 @@ export async function lookupFlight(
   rawNumber: string,
   date: string,
   userId: string | null = null,
-  { maxCacheMinutes, monthShare = 1, allowStale = true }: LookupOptions = {},
+  { maxCacheMinutes, monthShare = 1, allowStale = true, route }: LookupOptions = {},
 ): Promise<Flight[]> {
   const number = normalizeFlightNumber(rawNumber);
   if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(number) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -134,6 +141,10 @@ export async function lookupFlight(
 
   let cached = await readCache(db, key, date);
   if (cached && isFresh(cached.fetched_at, maxAge)) return parseFlights(cached.payload);
+  if (route) {
+    const leg = await boardLeg(db, key, date, route);
+    if (leg) return [leg];
+  }
   const stale = () => {
     if (allowStale && cached) return parseFlights(cached.payload);
     return null;
@@ -178,6 +189,45 @@ export async function lookupFlight(
   }
 }
 
+const airportInfo = new Map((airportRows as AirportRow[]).map((r) => [r[0], { name: r[1], city: r[2], country: r[3] }]));
+
+/**
+ * The leg a rider picked on Find my flight, from the board it came from: the departures board
+ * of the airport it leaves, or the arrivals board of the airport it lands at (that day or the
+ * next). Only boards still fresh enough to show are used. Null when none has it.
+ */
+async function boardLeg(db: Db, number: string, date: string, route: { from: string; to: string }): Promise<Flight | null> {
+  const from = route.from.toUpperCase();
+  const to = route.to.toUpperCase();
+  if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return null;
+  const next = new Date(`${date}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  const keys = [0, 1].flatMap((h) => [boardKey(from, "to_airport", h as Half), boardKey(to, "from_airport", h as Half)]);
+  const { data } = await db
+    .from("flight_cache")
+    .select("flight_date, payload, fetched_at")
+    .in("flight_number", keys)
+    .in("flight_date", [date, next.toISOString().slice(0, 10)]);
+  for (const row of data ?? []) {
+    if (!isFresh(row.fetched_at, boardCacheMinutes(row.flight_date))) continue;
+    const legs = (row.payload as { legs?: RawLeg[] } | null)?.legs;
+    const leg = legs?.find((l) => l.number === number && l.departure.airport?.iata === from && l.arrival.airport?.iata === to);
+    if (!leg) continue;
+    // The board's own airport can come without its name: fill it in from our list.
+    for (const end of [leg.departure, leg.arrival]) {
+      const info = end.airport?.iata ? airportInfo.get(end.airport.iata) : undefined;
+      if (end.airport && info) {
+        end.airport.name ??= info.name;
+        end.airport.municipalityName ??= info.city;
+        end.airport.countryCode ??= info.country;
+      }
+    }
+    const [flight] = parseFlights([leg]);
+    if (flight) return flight;
+  }
+  return null;
+}
+
 /** Board calls (Find my flight) this month, for their own share of the monthly lookups. */
 async function checkBoardLimit(db: Db) {
   const limit = await getLimit("flight_boards_monthly");
@@ -217,7 +267,13 @@ async function fetchBoardFromApi(airport: string, direction: Direction, half: Ha
   }
   // Keep only what the board needs: the full answer can be a few hundred KB.
   const payload = await res.json();
-  return { departures: [], arrivals: [], [direction === "to_airport" ? "departures" : "arrivals"]: parseBoard(payload, direction) };
+  // The legs too, so a flight picked from the board needs no lookup of its own.
+  return {
+    departures: [],
+    arrivals: [],
+    [direction === "to_airport" ? "departures" : "arrivals"]: parseBoard(payload, direction),
+    legs: boardLegs(payload, direction, airport),
+  };
 }
 
 /**
