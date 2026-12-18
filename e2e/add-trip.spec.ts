@@ -1,5 +1,5 @@
 import { HEBBAL_GPS } from "./fixtures";
-import { chooseAddress, expect, openNewTrip, test, tickSafetyNote, tomorrow } from "./helpers";
+import { chooseAddress, expect, openFinder, openNewTrip, test, tickSafetyNote, tomorrow } from "./helpers";
 
 test.describe("Adding a trip", () => {
   test("by flight number: times are filled in and the trip is saved", async ({ rider }) => {
@@ -214,10 +214,12 @@ test.describe("Riders at the airport", () => {
 
   test("Find my flight: pick the day, airport and time, narrow by destination, then tap the flight on the board", async ({ rider }) => {
     const { page, errors } = await rider({ name: "Meera Iyer" });
-    await openNewTrip(page);
-    await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
+    await openFinder(page);
     const finder = page.getByRole("region", { name: "Find my flight" });
     const choices = finder.getByRole("group", { name: "Your choices" });
+    // Add a trip opens here; the flight number box only shows once the rider asks for it.
+    await expect(page.getByLabel("Flight number")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Type it instead/ })).toBeVisible();
     // The first question (the day) is in view, not hidden under the page header.
     await expect(finder.getByRole("group", { name: "Day" })).toBeInViewport({ ratio: 1 });
     // "Other date" shows the next two weeks as one-tap days, and a date box that only counts
@@ -259,16 +261,16 @@ test.describe("Riders at the airport", () => {
     await expect(finder).toHaveCount(0);
     const card = page.getByRole("group", { name: "Your flight" });
     await expect(card.getByText("IndiGo 6E2131: BLR → DEL")).toBeVisible();
-    await expect(page.getByLabel("Flight number")).toHaveValue("6E 2131");
-    await expect(page.getByLabel("Departure date")).toHaveValue(tomorrow());
+    // Just the card: no number and date boxes above it.
+    await expect(page.getByLabel("Flight number")).toHaveCount(0);
     await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:30`);
     // The card stays in view where the board was; no jump to the address (and no keyboard).
     await expect(card).toBeInViewport();
     await expect(page.getByLabel("Pickup address")).not.toBeFocused();
 
     // A through flight picked on the board doesn't ask which route again.
+    // "Change" goes straight back to the board's first question.
     await card.getByRole("button", { name: "Change" }).click();
-    await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
     // Bengaluru is remembered, so it goes straight to the time.
     await expect(choices.getByRole("button", { name: "Flying from: Bengaluru. Change" })).toBeVisible();
@@ -281,8 +283,7 @@ test.describe("Riders at the airport", () => {
 
   test("Find my flight shows both of a city's airports, and arrivals for trips from the airport", async ({ rider }) => {
     const { page, errors } = await rider({ name: "Kiran Rao" });
-    await openNewTrip(page);
-    await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
+    await openFinder(page);
     const finder = page.getByRole("region", { name: "Find my flight" });
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
     await finder.getByRole("group", { name: "Flying from" }).getByRole("button", { name: "Mumbai" }).click();
@@ -294,7 +295,6 @@ test.describe("Riders at the airport", () => {
     await expect(page.getByRole("group", { name: "Your flight" }).getByText("Akasa Air QP1402: NMI → BLR")).toBeVisible();
 
     await page.getByRole("button", { name: "From the airport" }).click();
-    await page.getByRole("button", { name: /Don.t know your flight number/ }).click();
     await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
     // Mumbai was remembered; change it to Bengaluru from its pill.
     await finder.getByRole("group", { name: "Your choices" }).getByRole("button", { name: "Landing at: Mumbai. Change" }).click();
