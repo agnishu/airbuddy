@@ -37,6 +37,11 @@ function effectiveStatus(r: Request): RequestStatus {
   return r.status === "pending" && new Date(r.expires_at).getTime() < Date.now() ? "expired" : r.status;
 }
 
+/** True while neither ride has started yet. */
+function notStarted(...times: string[]) {
+  return times.every((t) => new Date(t).getTime() > Date.now());
+}
+
 function timeGap(minutes: number, toAirport: boolean) {
   if (minutes === 0) return `${toAirport ? "leaves" : "ready"} at the same time`;
   const when = minutes > 0 ? "after" : "before";
@@ -89,6 +94,12 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   const requests = ((requestRows ?? []) as Request[]).map((r) => ({ ...r, status: effectiveStatus(r) }));
   const requestFor = (otherTripId: string) =>
     requests.find((r) => r.from_trip_id === otherTripId || r.to_trip_id === otherTripId);
+  // A request that ran out unanswered can be sent again while the two rides still match (they're
+  // listed here) and neither has started yet.
+  const askAgain = (m: Match, req: Request | undefined) =>
+    req?.status === "expired" && notStarted(trip.ride_time, m.ride_time)
+      ? requestMatch.bind(null, id, m.trip_id)
+      : undefined;
   const incoming = requests.filter((r) => r.from_user_id !== user.id && r.status === "pending");
   const chats = requests.filter((r) => r.status === "accepted" || r.status === "confirmed");
 
@@ -332,7 +343,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                     )}
                   </div>
                   {biggerCar(m) && <BiggerCarNote {...biggerCar(m)!} />}
-                  {req && <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} />}
+                  {req && <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} mine={req.from_user_id === user.id} askAgain={askAgain(m, req)} />}
                 </div>
                 </Fragment>
               );
@@ -377,7 +388,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                       </div>
                       {biggerCar(m) && <BiggerCarNote {...biggerCar(m)!} />}
                       {req ? (
-                        <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} />
+                        <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} mine={req.from_user_id === user.id} askAgain={askAgain(m, req)} />
                       ) : (
                         <OutsideFiltersAsk action={requestMatch.bind(null, id, m.trip_id)} name={m.first_name} reasons={reasons} />
                       )}
@@ -422,7 +433,23 @@ function OutsideFiltersTag() {
 }
 
 /** Where your request to a match stands, in words. */
-function RequestState({ status, expiresAt, name, chatId }: { status: RequestStatus; expiresAt: string; name: string; chatId: string }) {
+function RequestState({
+  status,
+  expiresAt,
+  name,
+  chatId,
+  mine,
+  askAgain,
+}: {
+  status: RequestStatus;
+  expiresAt: string;
+  name: string;
+  chatId: string;
+  /** Whether you sent the request (otherwise they asked you). */
+  mine: boolean;
+  /** Set when the request ran out and there's still time to ask again. */
+  askAgain?: () => Promise<void>;
+}) {
   if (status === "pending")
     return (
       <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">
@@ -435,6 +462,24 @@ function RequestState({ status, expiresAt, name, chatId }: { status: RequestStat
         {status === "confirmed" ? "Ride confirmed: view plan →" : `${name} accepted. Open chat →`}
       </Link>
     );
-  if (status === "expired") return <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{name} didn&apos;t reply in time.</p>;
+  if (status === "expired")
+    return (
+      <div className="space-y-2 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">
+        <p>
+          {mine ? `${name} didn't reply in time.` : `${name}'s request ran out before you replied.`}
+          {askAgain && " There's still time, so you can ask again."}
+        </p>
+        {askAgain && (
+          <form action={askAgain}>
+            <PendingButton
+              className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:bg-slate-400"
+              pendingLabel="Sending…"
+            >
+              {mine ? `Ask ${name} again` : `Ask ${name} to share`}
+            </PendingButton>
+          </form>
+        )}
+      </div>
+    );
   return <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{name} isn&apos;t available for this ride.</p>;
 }

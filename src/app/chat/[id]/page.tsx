@@ -15,7 +15,8 @@ import { IdVerifiedBadge } from "@/components/IdVerify";
 import { SafetyMenu } from "./SafetyMenu";
 import { ShareTrip, type ShareDetails } from "./ShareTrip";
 import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/FlightChange";
-import { reinstateMatch } from "../../trips/actions";
+import { askAgainFromChat, reinstateMatch } from "../../trips/actions";
+import { PendingButton } from "@/components/PendingButton";
 import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
 import { RateRideCard } from "@/components/Ratings";
 import type { RideToRate } from "@/lib/ratings";
@@ -29,6 +30,7 @@ type Details = {
   direction: "to_airport" | "from_airport";
   airport_iata: string;
   my_ride_time: string;
+  partner_ride_time: string;
   /** Missing until the 2026-12-07 chat SQL is run; then nothing is shown. */
   partner_pass_verified?: boolean | null;
   partner_id_verified?: boolean | null;
@@ -47,6 +49,34 @@ type BookingDetails = {
   airport_lng: number | null;
   plan: Plan | null;
 };
+
+/**
+ * For a request that ran out unanswered: the other rider's trip, when the two trips still match and
+ * neither ride has started, so either rider can ask again. Otherwise null.
+ */
+async function askAgainTarget(
+  supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
+  requestId: string,
+  details: Details,
+): Promise<{ partnerTripId: string; mine: boolean } | null> {
+  if (hasPassed(details.my_ride_time) || hasPassed(details.partner_ride_time)) return null;
+  const { data: req } = await supabase
+    .from("match_requests")
+    .select("from_trip_id, to_trip_id, from_user_id, status, expires_at")
+    .eq("id", requestId)
+    .maybeSingle<{ from_trip_id: string; to_trip_id: string; from_user_id: string; status: string; expires_at: string }>();
+  if (!req || !(req.status === "expired" || (req.status === "pending" && hasPassed(req.expires_at)))) return null;
+  const mine = req.from_trip_id === details.my_trip_id;
+  const partnerTripId = mine ? req.to_trip_id : req.from_trip_id;
+  const [{ data: matches }, { data: others }] = await Promise.all([
+    supabase.rpc("find_matches", { p_trip_id: details.my_trip_id }),
+    supabase.rpc("find_other_rides", { p_trip_id: details.my_trip_id }),
+  ]);
+  const stillMatch = [...((matches ?? []) as { trip_id: string }[]), ...((others ?? []) as { trip_id: string }[])].some(
+    (m) => m.trip_id === partnerTripId,
+  );
+  return stillMatch ? { partnerTripId, mine } : null;
+}
 
 /** True once this moment is in the past. */
 function hasPassed(iso: string) {
@@ -75,6 +105,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
     // After pickup, a confirmed ride can be rated. Missing until the 2026-12-10 ratings SQL is run.
     details.status === "confirmed" ? supabase.rpc("rides_to_rate") : Promise.resolve({ data: [] }),
   ]);
+  const askAgain = details.status === "pending" || details.status === "expired" ? await askAgainTarget(supabase, id, details) : null;
   const toRate = ((rateRows ?? []) as RideToRate[]).find((r) => r.request_id === id);
   const changes = (changesData ?? null) as FlightChanges | null;
   const myBadge = changes ? flightBadge(changes) : null;
@@ -214,6 +245,21 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
         ) : reinstatable ? (
           <div className="m-4">
             <ReinstateCard r={reinstatable} action={reinstateMatch.bind(null, details.my_trip_id, id)} />
+          </div>
+        ) : askAgain ? (
+          <div className="m-4 space-y-3 rounded-xl bg-slate-100 p-3 text-sm text-slate-600">
+            <p>
+              This request ran out before {askAgain.mine ? `${details.partner_first_name} replied` : "you replied"}. There&apos;s still time, so
+              you can ask again.
+            </p>
+            <form action={askAgainFromChat.bind(null, details.my_trip_id, askAgain.partnerTripId)}>
+              <PendingButton
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:bg-slate-400"
+                pendingLabel="Sending…"
+              >
+                {askAgain.mine ? `Ask ${details.partner_first_name} again` : `Ask ${details.partner_first_name} to share`}
+              </PendingButton>
+            </form>
           </div>
         ) : (
           <p className="m-4 rounded-xl bg-slate-100 p-3 text-sm text-slate-600">This chat is closed.</p>
