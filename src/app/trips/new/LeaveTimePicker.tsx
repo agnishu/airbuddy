@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DayLine, dayLabel, useFriendlyTime } from "@/components/BigTime";
 import { durationText } from "@/lib/friendlyTime";
 import { LEAVE_BEFORE_DEPARTURE_MIN } from "@/lib/rideTime";
@@ -35,6 +35,12 @@ export function LeaveTimePicker({
   min: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  // A live clock, so a page left open still notices when the leave time slips into the past.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setClock(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
   const leave = value ? new Date(value) : null;
   const iso = leave && !Number.isNaN(leave.getTime()) ? leave.toISOString() : new Date(flightIso).toISOString();
   const t = useFriendlyTime(iso);
@@ -61,6 +67,12 @@ export function LeaveTimePicker({
   }
 
   const outside = before !== null && (before < MIN_BEFORE_FLIGHT || before > MAX_BEFORE_FLIGHT);
+  // The suggestion (2½ hours before the flight) can already be over for a late booking.
+  // Say so here, before Save, and offer the earliest time that still works. Same 5 minutes'
+  // grace as the Save check.
+  const past = !!leave && leave.getTime() < clock - 5 * MINUTE;
+  const nowSlot = roundUp(clock, 5);
+  const nowFits = (flight - nowSlot) / MINUTE >= MIN_BEFORE_FLIGHT;
 
   return (
     <div id="leave-card" className="relative scroll-mt-24 rounded-2xl border-2 border-sky-200 bg-sky-50/60 p-4">
@@ -109,8 +121,28 @@ export function LeaveTimePicker({
         onChange={(e) => e.target.value && onChange(e.target.value)}
       />
 
+      {past ? (
+        <div role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          <p className="font-medium">This time has already passed.</p>
+          {nowFits ? (
+            <>
+              <p className="mt-0.5">Pick when you can leave. You&apos;ll match riders leaving within an hour of it.</p>
+              <button
+                type="button"
+                onClick={() => onChange(toLocalInput(new Date(nowSlot)))}
+                className="mt-2 rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white active:bg-sky-800"
+              >
+                Leave now
+              </button>
+            </>
+          ) : (
+            <p className="mt-0.5">Your flight is less than {MIN_BEFORE_FLIGHT} minutes away, which is too soon to find a ride buddy.</p>
+          )}
+        </div>
+      ) : null}
+
       <p className={`mt-3 text-sm ${outside ? "font-medium text-red-700" : "text-slate-600"}`}>
-        {before === null
+        {before === null || past
           ? ""
           : outside
             ? `Pick a time between ${MIN_BEFORE_FLIGHT} minutes and ${MAX_BEFORE_FLIGHT / 60} hours before your flight.`
@@ -119,6 +151,12 @@ export function LeaveTimePicker({
       <p className="mt-1 text-xs text-slate-500">You&apos;ll match riders leaving within an hour of this.</p>
     </div>
   );
+}
+
+/** The time rounded up to the next whole `step` minutes. */
+function roundUp(ms: number, step: number) {
+  const unit = step * MINUTE;
+  return Math.ceil(ms / unit) * unit;
 }
 
 function StepButton({ label, disabled, onClick, children }: { label: string; disabled: boolean; onClick: () => void; children: React.ReactNode }) {

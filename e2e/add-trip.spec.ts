@@ -170,6 +170,26 @@ test.describe("Adding a trip", () => {
     await expect(page.getByText("Pickup at the airport")).toBeVisible();
   });
 
+  test("a late booking is told at once when the suggested leave time has already passed", async ({ rider }) => {
+    const { page, errors } = await rider({ name: "Late Larry" });
+    await openNewTrip(page);
+    // The phone's clock says 8:00 AM on the day of a 10:00 flight: the 7:30 suggestion is already over.
+    await page.clock.setFixedTime(new Date(`${tomorrow()}T08:00:00+05:30`));
+    await page.getByLabel("Departure date").fill(tomorrow());
+    await page.getByLabel("Flight number").fill("6E 2131");
+    await expect(page.getByRole("group", { name: "Your flight" }).getByText("Flight found")).toBeVisible();
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T07:30`);
+    const leave = page.locator("#leave-card");
+    // Said right away on the card, before Save.
+    await expect(leave.getByRole("alert")).toContainText("This time has already passed.");
+    await expect(leave.getByRole("button", { name: "15 minutes earlier" })).toBeDisabled();
+    await leave.getByRole("button", { name: "Leave now" }).click();
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T08:00`);
+    await expect(leave.getByRole("alert")).toHaveCount(0);
+    await expect(leave.getByText("2 h before your flight.")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test("the rider is told what's missing instead of saving a half-filled trip", async ({ rider }) => {
     const { page } = await rider({ name: "Tara Menon", gender: "Woman" });
     await openNewTrip(page);
