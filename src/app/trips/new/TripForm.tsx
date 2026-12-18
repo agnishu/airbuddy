@@ -43,7 +43,9 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
   const [looking, setLooking] = useState(false);
   const [manual, setManual] = useState(false);
   // "Find my flight": the airport board, for riders who don't know their flight number.
-  const [finding, setFinding] = useState(false);
+  // Find my flight is the default; typing the number is the rider's choice.
+  const [typing, setTyping] = useState(false);
+  const finding = !typing && !manual;
   // Bumped by "Change" on the flight card, so lookups after it count as new.
   const [round, setRound] = useState(0);
   const [manualAirport, setManualAirport] = useState("");
@@ -117,9 +119,18 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     resetFlight();
     // A fresh start: the same number typed again is looked up again.
     setRound((r) => r + 1);
+    if (!typing) return;
     setTimeout(() => {
       const input = document.getElementById("flight") as HTMLInputElement | null;
       input?.scrollIntoView({ behavior: "smooth", block: "center" });
+      input?.focus({ preventScroll: true });
+    }, 50);
+  }
+
+  function typeNumber() {
+    setTyping(true);
+    setTimeout(() => {
+      const input = document.getElementById("flight") as HTMLInputElement | null;
       input?.focus({ preventScroll: true });
     }, 50);
   }
@@ -187,7 +198,6 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
 
   /** A flight tapped on the Find my flight board: fill in its number and date, then look it up as usual. */
   function pickFromBoard(f: BoardFlight, airport: string) {
-    setFinding(false);
     setManual(false);
     resetFlight();
     setFlightNumber(f.number.replace(/^([A-Z0-9]{2})/, "$1 "));
@@ -278,6 +288,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
       <section className="space-y-3">
         {/* Two equal columns lined up at the bottom, with a fixed height: phones draw a date box
             at its own size once a date is in it, which pushed it out of line with the number. */}
+        {!finding && (
         <div className="grid grid-cols-2 items-end gap-2">
           <div>
             <label className="label" htmlFor="flight">
@@ -315,8 +326,9 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
             />
           </div>
         </div>
+        )}
 
-        {!manual && !flight && !lookupError && !finding && (
+        {!manual && !flight && !lookupError && (typing || looking) && (
           <div id="flight-status" className="flex scroll-mt-20 items-center justify-between gap-3 text-sm">
             {looking ? (
               <p
@@ -341,11 +353,11 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
           </div>
         )}
 
-        {!manual && !flight && !looking && !finding && (
+        {typing && !manual && !flight && !looking && (
           <button
             type="button"
             className="flex w-full items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-left text-sm"
-            onClick={() => setFinding(true)}
+            onClick={() => (setTyping(false), setFlightNumber(""), resetFlight())}
           >
             <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 shrink-0 text-sky-700">
               <circle cx="11" cy="11" r="7" />
@@ -359,13 +371,18 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
           </button>
         )}
 
-        {finding && !manual && (
+        {finding && !flight && !looking && !lookupError && (
           <FindMyFlight
             direction={direction}
             today={today}
             onPick={pickFromBoard}
-            onClose={() => setFinding(false)}
+            scrollOnOpen={false}
           />
+        )}
+        {finding && !flight && !looking && !lookupError && (
+          <button type="button" className="flex w-full items-center justify-center gap-1.5 py-2 text-sm font-medium text-sky-700" onClick={typeNumber}>
+            Know your flight number? <span className="font-semibold underline">Type it instead</span>
+          </button>
         )}
 
         {lookupError && (
