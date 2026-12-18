@@ -128,11 +128,15 @@ export function FindMyFlight({
   today,
   onPick,
   onClose,
+  closeLabel = "Close",
+  scrollOnOpen = true,
 }: {
   direction: Direction;
   today: string;
   onPick: (flight: BoardFlight, airport: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  closeLabel?: string;
+  scrollOnOpen?: boolean;
 }) {
   const toAirport = direction === "to_airport";
   const tomorrow = addDays(today, 1);
@@ -157,7 +161,8 @@ export function FindMyFlight({
   // Bring the panel into view once, when it opens, below the sticky page header (scroll-mt).
   // Not again on each step: the panel grows and shrinks in place, so the page stays still.
   useEffect(() => {
-    top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (scrollOnOpen) top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   }, []);
 
   /** After a choice: close that row and open the next one still to choose. */
@@ -242,12 +247,14 @@ export function FindMyFlight({
     <div ref={top} className="card scroll-mt-20 space-y-4" role="region" aria-label="Find my flight">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="font-semibold">Find my flight</p>
+          <p className="font-semibold">Find your flight</p>
           <p className="text-sm text-slate-500">{toAirport ? "Pick where you fly from, and tap your flight." : "Pick where you land, and tap your flight."}</p>
         </div>
-        <button type="button" className="-mr-2 -mt-1 shrink-0 px-2 py-1 text-sm font-medium text-sky-700" onClick={onClose}>
-          Close
-        </button>
+        {onClose && (
+          <button type="button" className="-mr-2 -mt-1 shrink-0 px-2 py-1 text-sm font-medium text-sky-700" onClick={onClose}>
+            {closeLabel}
+          </button>
+        )}
       </div>
 
       {/* Choices already made, folded away. Tap one to change it. */}
