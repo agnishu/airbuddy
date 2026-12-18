@@ -301,6 +301,28 @@ test.describe("Riders at the airport", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a flight picked on the board is filled in and saved from the board, with no lookup by number", async ({ rider }) => {
+    const { page, errors } = await rider({ name: "Ravi Menon" });
+    await openFinder(page);
+    const finder = page.getByRole("region", { name: "Find my flight" });
+    await finder.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
+    await finder.getByRole("group", { name: "Flying from" }).getByRole("button", { name: "Bengaluru" }).click();
+    await finder.getByRole("button", { name: /^Afternoon/ }).click();
+    // SG 8169 is only on the board: the stand-in flight service doesn't know it by number.
+    await finder.getByRole("list", { name: "Departures" }).getByRole("button", { name: /14:30.*Hyderabad/ }).click();
+    const card = page.getByRole("group", { name: "Your flight" });
+    await expect(card.getByText("SpiceJet SG8169: BLR → HYD")).toBeVisible();
+    await expect(card.getByText(/Terminal 1/)).toBeVisible();
+    await expect(page.getByLabel("Leave home at")).toHaveValue(`${tomorrow()}T12:00`);
+
+    await chooseAddress(page, "Indiranagar", "100 Feet Road");
+    await page.getByRole("button", { name: "Find ride buddies" }).click();
+    await tickSafetyNote(page);
+    await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+    await expect(page.getByText("SG8169 · BLR Terminal 1")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test("Find my flight shows both of a city's airports, and arrivals for trips from the airport", async ({ rider }) => {
     const { page, errors } = await rider({ name: "Kiran Rao" });
     await openFinder(page);

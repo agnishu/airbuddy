@@ -94,10 +94,20 @@ export function boardCacheMinutes(date: string, now: Date = new Date()) {
 
 type RawTime = { utc?: string; local?: string };
 type RawEnd = {
-  airport?: { iata?: string; name?: string; shortName?: string; municipalityName?: string };
+  airport?: { iata?: string; name?: string; shortName?: string; municipalityName?: string; countryCode?: string };
   scheduledTime?: RawTime;
+  revisedTime?: RawTime;
+  predictedTime?: RawTime;
   terminal?: string;
 };
+export type RawLeg = {
+  number: string;
+  status?: string;
+  airline?: { name?: string };
+  departure: RawEnd;
+  arrival: RawEnd;
+};
+
 type RawBoardFlight = {
   number?: string;
   status?: string;
@@ -184,6 +194,35 @@ function withoutFlag(r: BoardFlight & { codeshare: boolean }): BoardFlight {
   const flight: BoardFlight & { codeshare?: boolean } = { ...r };
   delete flight.codeshare;
   return flight;
+}
+
+/**
+ * The leg each board row stands for, kept in the flight service's own shape (only the fields a
+ * flight lookup reads), so a flight picked on the board needs no second call to the service.
+ * The board's own airport is filled in when the service leaves it out.
+ */
+export function boardLegs(payload: unknown, direction: Direction, airport: string): RawLeg[] {
+  const list = (payload as { departures?: unknown; arrivals?: unknown } | null)?.[direction === "to_airport" ? "departures" : "arrivals"];
+  if (!Array.isArray(list)) return [];
+  const here = direction === "to_airport" ? "departure" : "arrival";
+  const end = (e: RawEnd | undefined, own: boolean): RawEnd | undefined => {
+    const a = e?.airport ?? (own ? { iata: airport } : undefined);
+    if (!e || !a) return undefined;
+    return {
+      airport: { iata: a.iata, name: a.name, shortName: a.shortName, municipalityName: a.municipalityName, countryCode: a.countryCode },
+      scheduledTime: e.scheduledTime && { utc: e.scheduledTime.utc, local: e.scheduledTime.local },
+      revisedTime: e.revisedTime?.utc ? { utc: e.revisedTime.utc } : undefined,
+      predictedTime: e.predictedTime?.utc ? { utc: e.predictedTime.utc } : undefined,
+      terminal: e.terminal,
+    };
+  };
+  return (list as RawBoardFlight[]).flatMap((raw) => {
+    if (!raw || raw.isCargo || !raw.number) return [];
+    const departure = end(raw.departure, here === "departure");
+    const arrival = end(raw.arrival, here === "arrival");
+    if (!departure?.scheduledTime?.utc || !arrival?.scheduledTime?.utc) return [];
+    return [{ number: String(raw.number).replace(/\s/g, "").toUpperCase(), status: raw.status, airline: raw.airline?.name ? { name: raw.airline.name } : undefined, departure, arrival }];
+  });
 }
 
 /** Rows in a time slot (by the airport's local time), optionally for one airline ("other" = not a popular one). */

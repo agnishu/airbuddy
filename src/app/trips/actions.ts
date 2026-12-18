@@ -48,6 +48,8 @@ export type NewTrip = {
   flightDate: string;
   /** Which leg of the looked-up flight, or null when the rider typed the details. */
   legIndex: number | null;
+  /** The leg picked on Find my flight, so saving uses the board's copy instead of a new lookup. */
+  route?: { from: string; to: string };
   manual?: { airportIata: string; terminal: string; flightTime: string; isInternational: boolean };
   /** Trips to the airport only: when the rider wants to leave. */
   leaveBy?: string;
@@ -74,11 +76,13 @@ export async function createTrip(input: NewTrip): Promise<{ error: string }> {
   if (input.legIndex !== null) {
     let flights;
     try {
-      flights = await lookupFlight(input.flightNumber, input.flightDate, user.id);
+      flights = await lookupFlight(input.flightNumber, input.flightDate, user.id, { route: input.route });
     } catch (e) {
       return { error: e instanceof FlightLookupError ? e.message : "Flight lookup failed." };
     }
-    const flight = flights[input.legIndex];
+    const route = input.route;
+    const flight =
+      (route && flights.find((f) => f.departure.iata === route.from && f.arrival.iata === route.to)) || flights[input.legIndex];
     if (!flight) return { error: "That flight couldn't be found. Look it up again." };
     const end = toAirport ? flight.departure : flight.arrival;
     airportIata = end.iata;

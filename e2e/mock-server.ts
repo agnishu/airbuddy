@@ -39,6 +39,7 @@ function aeroEnd(iata: string, isoTime: string, terminal?: string) {
     DEL: { name: "Delhi Indira Gandhi", city: "Delhi", country: "IN", lat: 28.5562, lon: 77.1 },
     BOM: { name: "Mumbai Chhatrapati Shivaji", city: "Mumbai", country: "IN", lat: 19.0896, lon: 72.8656 },
     NMI: { name: "Navi Mumbai International", city: "Navi Mumbai", country: "IN", lat: 18.99, lon: 73.07 },
+    HYD: { name: "Hyderabad Rajiv Gandhi", city: "Hyderabad", country: "IN", lat: 17.2403, lon: 78.4294 },
     LHR: { name: "London Heathrow", city: "London", country: "GB", lat: 51.47, lon: -0.4543 },
   };
   const a = airports[iata];
@@ -102,6 +103,25 @@ function boardFor(code: string, from: string, to: string, direction: string) {
         rows.push({ ...row, number: "QR 4774", codeshareStatus: "IsCodeshared", airline: { name: "Qatar Airways", iata: "QR" } });
         rows.push({ ...row, number: "FX 5000", isCargo: true, airline: { name: "FedEx", iata: "FX" } });
       }
+    }
+  }
+  // Only on the board, never by number: picking it proves the board's own copy is used.
+  if (code === "BLR" && direction === "Departure") {
+    const dep = new Date(`${date}T14:30:00+05:30`).toISOString();
+    if (Date.parse(dep) >= start && Date.parse(dep) <= end) {
+      const arr = new Date(Date.parse(dep) + 75 * 60_000).toISOString();
+      // The board's own airport comes without its details, as the flight service may send it.
+      const own = withLocal("BLR", dep, "1") as Record<string, unknown>;
+      delete own.airport;
+      rows.push({
+        number: "SG 8169",
+        status: "Expected",
+        codeshareStatus: "IsOperator",
+        isCargo: false,
+        airline: { name: "SpiceJet", iata: "SG" },
+        departure: own,
+        arrival: withLocal("HYD", arr),
+      });
     }
   }
   return direction === "Departure" ? { departures: rows } : { arrivals: rows };
