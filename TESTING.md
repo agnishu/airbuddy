@@ -44,6 +44,7 @@ the screen looks fine.
 - When the flight service is busy, the rider is told and can type the details
 - "Use my current location" fills in the address and area
 - A trip from the airport uses the landing time
+- A late booking whose suggested leave time is already over is told on the card at once, with "Leave now"
 - Missing details get a clear message instead of a half-saved trip
 
 **DigiLocker ID check** (`e2e/id-verification.spec.ts`)

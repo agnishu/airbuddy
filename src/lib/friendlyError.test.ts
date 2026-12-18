@@ -6,6 +6,7 @@ test("maps known database errors to plain words", () => {
   assert.equal(friendlyError("not a match"), "This rider's trip has changed, so you can't ask them any more.");
   assert.equal(friendlyError("request not found or expired"), "This request has run out or was withdrawn.");
   assert.match(friendlyError('duplicate key value violates unique constraint "match_requests_from_trip_id_to_trip_id_key"'), /already asked/);
+  assert.equal(friendlyError("ride time has passed"), "This ride has already started, so you can't ask any more.");
 });
 
 test("passes through messages written for riders", () => {

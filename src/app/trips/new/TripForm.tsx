@@ -223,7 +223,7 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
     if (!address) return setError("Choose your address.");
     if (toAirport && !leaveBy) return setError("Choose when you want to leave.");
     if (flightDate < today) return setError("Pick today or a later date.");
-    if (toAirport && new Date(leaveBy).getTime() < Date.now() - 5 * 60_000) return setError("Your leave-by time has already passed.");
+    if (toAirport && new Date(leaveBy).getTime() < Date.now() - 5 * 60_000) return setError("Your leave time has already passed. Pick a later time above, or tap Leave now.");
     const flightAt = flightIsoOf(manual ? manualTime : flightEnd?.time);
     const before = flightAt ? (Date.parse(flightAt) - new Date(leaveBy).getTime()) / 60_000 : null;
     if (toAirport && before !== null && (before < 30 || before > 8 * 60)) {

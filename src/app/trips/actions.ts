@@ -201,6 +201,12 @@ export async function requestMatch(fromTripId: string, toTripId: string) {
   revalidatePath(`/trips/${fromTripId}`);
 }
 
+/** Asks again from a chat whose request ran out; the old chat goes away, so this returns to the trip. */
+export async function askAgainFromChat(fromTripId: string, toTripId: string) {
+  await requestMatch(fromTripId, toTripId);
+  redirect(`/trips/${fromTripId}`);
+}
+
 export async function respondToRequest(tripId: string, requestId: string, accept: boolean) {
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("respond_to_request", { p_request_id: requestId, p_accept: accept });

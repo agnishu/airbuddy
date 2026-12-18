@@ -5,6 +5,7 @@
 const KNOWN: [RegExp, string][] = [
   [/^trip not found/i, "This trip is no longer open."],
   [/not a match/i, "This rider's trip has changed, so you can't ask them any more."],
+  [/ride time has passed/i, "This ride has already started, so you can't ask any more."],
   [/at most 3 open requests/i, "You've asked 3 riders already. Wait for one to reply, or for a request to run out, before asking another."],
   [/request not found or expired/i, "This request has run out or was withdrawn."],
   [/request not found/i, "This request is no longer available."],
