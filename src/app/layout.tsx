@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { InstallBanner } from "@/components/InstallPrompt";
+import { NavHistory } from "@/components/NavHistory";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </div>
         {/* Cookie-free page visit counts (Vercel Web Analytics). */}
         <Analytics />
+        <NavHistory />
       </body>
     </html>
   );
