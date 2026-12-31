@@ -44,3 +44,8 @@ export type OtherRide = Match & {
 };
 
 export type RequestStatus = "pending" | "accepted" | "declined" | "expired" | "confirmed" | "cancelled";
+
+/** One of the closest riders when nobody matches (find_closest_rides): up to 20 km and 3 hours apart. */
+export type ClosestRide = Match & {
+  km: number;
+};

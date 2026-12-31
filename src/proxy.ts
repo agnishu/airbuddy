@@ -62,10 +62,12 @@ async function route(request: NextRequest) {
   const user = data?.claims?.sub ?? null;
 
   const path = request.nextUrl.pathname;
-  if (!user && !publicPaths.includes(path) && !path.startsWith("/api/")) {
+  if (!user && !publicPaths.includes(path) && !path.startsWith("/api/") && !path.startsWith("/invite/")) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.searchParams.set("next", path);
+    // Keep the query too, so a filled-in Add a trip link survives signing in.
+    url.search = "";
+    url.searchParams.set("next", path + request.nextUrl.search);
     return NextResponse.redirect(url);
   }
 

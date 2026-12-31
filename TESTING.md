@@ -63,6 +63,12 @@ the screen looks fine.
 - A declined request tells the asker; riders 12 km apart don't match
 - Same-gender matching is on by default for women and hides riders of another gender
 
+**Growing the rider base** (`e2e/grow.spec.ts`)
+- When nobody matches, the closest rider (about 13 km away) is listed; "Ask anyway" asks first, and the asked rider sees who it is and can accept
+- "Invite a ride buddy" shares a WhatsApp message with the day, time, area and link; the link shows only first name, airport, time
+  and area, keeps the details through sign-in, opens Add a trip with the day and airport picked, and closes once the trip is cancelled
+- A signed-out visitor picks way, airport and day on the home page, sees how many riders are looking there, and keeps those picks through sign-in
+
 **Boarding pass** (`e2e/boarding-pass.spec.ts`)
 - A screenshot of the rider's own pass gives the trip "Boarding pass verified"
 - Someone else's pass, or a pass for another day, is refused with the reason
