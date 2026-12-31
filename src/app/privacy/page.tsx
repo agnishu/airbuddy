@@ -70,10 +70,15 @@ export default function PrivacyPage() {
 
       <h2>What other riders see</h2>
       <p>
-        Only your first name, photo, area, a rough distance (under 1 km, 1 to 2 km or 2 to 5 km, worked out from a rounded location),
+        Only your first name, photo, area, a rough distance (under 1 km, 1 to 2 km, 2 to 5 km, or about how many km for the closest
+        riders up to 20 km away, worked out from a rounded location),
         how far apart your times are, your party size, whether your boarding pass and ID are verified, and, once you have 2 or more
         ratings, how many rides you&apos;ve shared, your thumbs-up count and top tags (never who rated you, or any notes). Never your address, surname, phone
         number, email or gender.
+      </p>
+      <p>
+        If you send someone an &quot;Invite a ride buddy&quot; link, anyone who opens that link sees your first name, the airport, your
+        area and when you leave. The link stops showing your trip once it is cancelled, taken or over.
       </p>
 
       <h2>How long we keep it</h2>

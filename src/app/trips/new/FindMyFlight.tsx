@@ -20,6 +20,7 @@ const LAST_PLACE = "airbuddy-board-place";
 
 /** Where the board is for: a city (maybe with two airports) or one airport from the search. */
 type Place = { label: string; airports: { iata: string; name: string }[] };
+export type BoardPlace = Place;
 type Step = "day" | "place" | "time";
 
 function addDays(date: string, days: number) {
@@ -130,6 +131,8 @@ export function FindMyFlight({
   onClose,
   closeLabel = "Close",
   scrollOnOpen = true,
+  initialDate,
+  initialPlace,
 }: {
   direction: Direction;
   today: string;
@@ -137,22 +140,25 @@ export function FindMyFlight({
   onClose?: () => void;
   closeLabel?: string;
   scrollOnOpen?: boolean;
+  /** From a link (an invite or the home page): the day and airport, already picked. */
+  initialDate?: string;
+  initialPlace?: Place;
 }) {
   const toAirport = direction === "to_airport";
   const tomorrow = addDays(today, 1);
   // The two weeks after tomorrow, one tap each.
   const laterDays = Array.from({ length: 12 }, (_, i) => addDays(today, i + 2));
-  const [date, setDate] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(initialDate ?? null);
   const [otherDate, setOtherDate] = useState(false);
   // A date further out, typed in the phone's own date box. Only used once "Show flights" is
   // tapped: phones fill that box with today as soon as it opens.
   const [laterDate, setLaterDate] = useState("");
   // The place the rider used last time comes pre-picked. (This only shows after a tap, so it
   // never renders on the server.)
-  const [place, setPlace] = useState<Place | null>(rememberedPlace);
+  const [place, setPlace] = useState<Place | null>(initialPlace ?? rememberedPlace);
   const [searching, setSearching] = useState(false);
   const [slot, setSlot] = useState<SlotId | null>(null);
-  const [open, setOpen] = useState<Step | null>("day");
+  const [open, setOpen] = useState<Step | null>(!initialDate ? "day" : !initialPlace ? "place" : "time");
   const [query, setQuery] = useState("");
   const [dest, setDest] = useState<string | null>(null);
   const [boards, setBoards] = useState<Record<string, Loaded>>({});

@@ -6,7 +6,7 @@ import { looksLikeFlightNumber, normalizeFlightNumber, suggestedLeaveBy, type Di
 import { createTrip } from "../actions";
 import { AddressInput, type ChosenAddress } from "./AddressInput";
 import { AirportPicker } from "./AirportPicker";
-import { FindMyFlight, Spinner } from "./FindMyFlight";
+import { FindMyFlight, Spinner, type BoardPlace } from "./FindMyFlight";
 import type { BoardFlight } from "@/lib/flightBoard";
 import { AirportRiderCount } from "./AirportRiderCount";
 import { SafetyNote } from "@/components/SafetyNote";
@@ -27,14 +27,25 @@ function flightIsoOf(time: string | undefined) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-export function TripForm({ defaultSameGender, today: serverToday }: { defaultSameGender: boolean; today: string }) {
+/** Filled in from a link: an invite or the home page. The place opens Find my flight on that airport. */
+export type TripFormStart = { direction?: Direction; date?: string; place?: BoardPlace };
+
+export function TripForm({
+  defaultSameGender,
+  today: serverToday,
+  initial = {},
+}: {
+  defaultSameGender: boolean;
+  today: string;
+  initial?: TripFormStart;
+}) {
   // "Now" in the rider's own time zone, so past dates and times can't be picked. Read after
   // the page loads so the server-rendered HTML and the browser agree.
   const now = useSyncExternalStore(noSubscribe, () => toLocalInput(new Date()).slice(0, 15), () => "");
   const today = now.slice(0, 10) || serverToday;
-  const [direction, setDirection] = useState<Direction>("to_airport");
+  const [direction, setDirection] = useState<Direction>(initial.direction ?? "to_airport");
   const [flightNumber, setFlightNumber] = useState("");
-  const [flightDate, setFlightDate] = useState(today);
+  const [flightDate, setFlightDate] = useState(initial.date ?? today);
   const [flights, setFlights] = useState<Flight[] | null>(null);
   const [legIndex, setLegIndex] = useState<number | null>(null);
   // A rider who picked a route can reopen the list with "Change route".
@@ -383,6 +394,8 @@ export function TripForm({ defaultSameGender, today: serverToday }: { defaultSam
             today={today}
             onPick={pickFromBoard}
             scrollOnOpen={false}
+            initialDate={initial.date}
+            initialPlace={initial.place}
           />
         )}
         {finding && !flight && !looking && !lookupError && (

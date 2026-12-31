@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { GetStartedButton } from "@/components/InstallPrompt";
+import { airportCity } from "@/lib/airportCity";
+import type { Direction } from "@/lib/rideTime";
+import { HomeTripStart, type AirportCount } from "./HomeTripStart";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient, currentUser } from "@/lib/supabase/server";
 
@@ -11,6 +13,16 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (user) redirect("/trips");
+
+  // How many riders are looking right now, per airport (counts only). Empty until the 2026-12-31 SQL is run.
+  const { data: countRows } = await supabase.rpc("rider_counts_by_airport");
+  const counts: AirportCount[] = ((countRows ?? []) as { airport_iata: string; direction: Direction; riders: number }[]).map((r) => ({
+    iata: r.airport_iata,
+    city: airportCity(r.airport_iata) ?? r.airport_iata,
+    direction: r.direction,
+    riders: r.riders,
+  }));
+  const busiest = counts.slice(0, 4);
 
   return (
     <main className="flex flex-1 flex-col px-6 py-8">
@@ -27,11 +39,33 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <p className="mt-3 text-lg text-slate-600">Halve the fare. A ₹1,000 airport cab becomes about ₹500 each.</p>
 
       <div className="mt-6">
-        <GetStartedButton href="/login" className="btn-primary w-full">
-          Find a ride buddy
-        </GetStartedButton>
-        <p className="mt-2 text-center text-xs text-slate-500">Free. Sign in with your mobile number or Google.</p>
+        <HomeTripStart counts={counts} />
+        <p className="mt-3 text-center text-sm text-slate-600">
+          Already a member?{" "}
+          <Link href="/login" className="font-medium text-sky-700 underline">
+            Log in
+          </Link>
+        </p>
       </div>
+
+      {busiest.length > 0 && (
+        <section className="mt-8" aria-label="Looking for a ride buddy right now">
+          <h2 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">Looking for a ride buddy right now</h2>
+          <ul className="mt-3 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white text-sm">
+            {busiest.map((c) => (
+              <li key={`${c.iata}-${c.direction}`} className="flex items-center justify-between gap-3 px-4 py-3">
+                <span>
+                  <span className="font-semibold">{c.direction === "to_airport" ? "To" : "From"} {c.city}</span>{" "}
+                  <span className="text-slate-500">({c.iata})</span>
+                </span>
+                <span className="shrink-0 text-slate-700">
+                  {c.riders} {c.riders === 1 ? "rider" : "riders"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <h2 className="mt-10 text-sm font-semibold tracking-wide text-slate-500 uppercase">How it works</h2>
       <ol className="mt-3 space-y-4">
@@ -61,7 +95,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <ul className="mt-8 space-y-2 text-sm text-slate-700">
         <li className="flex gap-2"><Tick />Your address and number are never shown, only your area and distance</li>
         <li className="flex gap-2"><Tick />Same-gender matching, on by default for women</li>
-        <li className="flex gap-2"><Tick />Works for trips to and from any airport</li>
+        <li className="flex gap-2"><Tick />Works for trips to and from every airport in India</li>
       </ul>
 
       <p className="mt-10 text-center text-xs text-slate-500">

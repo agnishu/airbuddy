@@ -9,13 +9,15 @@ import { airportLabel } from "@/lib/airportCity";
 import { needsBiggerCar } from "@/lib/party";
 import { BiggerCarNote, PartyIcons } from "@/components/Party";
 import { requireUser } from "@/lib/supabase/server";
-import type { Match, OtherRide, RequestStatus, Trip } from "@/lib/types";
+import type { ClosestRide, Match, OtherRide, RequestStatus, Trip } from "@/lib/types";
 import { cancelTrip, reinstateMatch, requestMatch, respondToRequest, takeSuggestedTime } from "../actions";
 import { flightBadge, partnersToMention, type FlightChanges } from "@/lib/flightChanges";
 import { FlightBadgeTag, PartnerFlightNote, ReinstateCard } from "@/components/FlightChange";
 import { Avatar, FlightNotCheckedTag, NoPhotoTag, PassNotVerifiedTag } from "@/components/Avatar";
 import { AddPhoto } from "./AddPhoto";
 import { OutsideFiltersAsk } from "./OutsideFiltersAsk";
+import { InviteBuddy } from "./InviteBuddy";
+import { durationText } from "@/lib/friendlyTime";
 import { BoardingPass, VerifiedBadge } from "./BoardingPass";
 import { IdVerifiedBadge, IdVerifyCard } from "@/components/IdVerify";
 import { ekycConfigured } from "@/lib/ekyc";
@@ -45,7 +47,7 @@ function notStarted(...times: string[]) {
 function timeGap(minutes: number, toAirport: boolean) {
   if (minutes === 0) return `${toAirport ? "leaves" : "ready"} at the same time`;
   const when = minutes > 0 ? "after" : "before";
-  return `${toAirport ? "leaves" : "ready"} ${Math.abs(minutes)} min ${when} you`;
+  return `${toAirport ? "leaves" : "ready"} ${durationText(minutes)} ${when} you`;
 }
 
 export default async function TripPage({ params, searchParams }: PageProps<"/trips/[id]">) {
@@ -63,7 +65,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
 
   // Fails quietly until the 2026-12-08 ID verification SQL is run.
   const idCheckQuery = supabase.from("profiles").select("id_verified_at").eq("id", user.id).maybeSingle<{ id_verified_at: string | null }>();
-  const [{ data: matchRows }, { data: requestRows }, { data: me }, { data: changesData }, { data: otherRows }] = await Promise.all([
+  const [{ data: matchRows }, { data: requestRows }, { data: me }, { data: changesData }, { data: otherRows }, { data: closestRows }] = await Promise.all([
     trip.status === "open" ? supabase.rpc("find_matches", { p_trip_id: id }) : Promise.resolve({ data: [] }),
     supabase
       .from("match_requests")
@@ -75,6 +77,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     supabase.rpc("flight_changes", { p_trip: id }),
     // Rides outside this rider's own filters. Missing until the 2026-12-15 other rides SQL is run; then none are shown.
     trip.status === "open" ? supabase.rpc("find_other_rides", { p_trip_id: id }) : Promise.resolve({ data: [] }),
+    // The closest riders beyond 5 km / 1 hour. Missing until the 2026-12-31 closest rides SQL is run; then none are shown.
+    trip.status === "open" ? supabase.rpc("find_closest_rides", { p_trip_id: id }) : Promise.resolve({ data: [] }),
   ]);
   const { data: idCheck } = await idCheckQuery;
   const changes = (changesData ?? null) as FlightChanges | null;
@@ -86,9 +90,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   // Riders who asked you despite their own same-gender setting count as matches here, so you see who they are.
   const matches = [...((matchRows ?? []) as Match[]), ...others.filter((o) => !o.not_same_gender && !o.not_verified)];
   const outside = others.filter((o) => o.not_same_gender || o.not_verified);
+  const closest = (closestRows ?? []) as ClosestRide[];
   // Ratings of matched riders with at least 2; missing until the 2026-12-10 ratings SQL is run.
-  const { data: ratingRows } = matches.length + outside.length
-    ? await supabase.rpc("trip_ratings", { p_trip_ids: [...matches, ...outside].map((m) => m.trip_id) })
+  const { data: ratingRows } = matches.length + outside.length + closest.length
+    ? await supabase.rpc("trip_ratings", { p_trip_ids: [...matches, ...outside, ...closest].map((m) => m.trip_id) })
     : { data: [] };
   const ratings = new Map(((ratingRows ?? []) as (RatingStats & { trip_id: string })[]).map((r) => [r.trip_id, r]));
   const requests = ((requestRows ?? []) as Request[]).map((r) => ({ ...r, status: effectiveStatus(r) }));
@@ -112,6 +117,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   // Riders who already asked you appear once, in the requests section with Accept and Decline.
   const listed = matches.filter((m) => !pendingFromThem.has(m.trip_id));
   const outsideListed = outside.filter((m) => !pendingFromThem.has(m.trip_id));
+  // The closest riders show when nobody else does, and always once you're talking to one of them.
+  const closestListed = closest
+    .filter((m) => !pendingFromThem.has(m.trip_id))
+    .filter((m) => listed.length + outsideListed.length === 0 || requestFor(m.trip_id));
   const myFilters = [
     outside.some((o) => o.not_same_gender) && "riders of my gender only",
     outside.some((o) => o.not_verified) && "verified riders only",
@@ -231,7 +240,10 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
           <section className="space-y-2">
             <h2 className="font-semibold">{incoming.length === 1 ? "Someone wants to share with you" : "Riders who want to share with you"}</h2>
             {incoming.map((r) => {
-              const m = matches.find((x) => x.trip_id === r.from_trip_id) ?? outside.find((x) => x.trip_id === r.from_trip_id);
+              const m =
+                matches.find((x) => x.trip_id === r.from_trip_id) ??
+                outside.find((x) => x.trip_id === r.from_trip_id) ??
+                closest.find((x) => x.trip_id === r.from_trip_id);
               return (
                 <div key={r.id} className="card space-y-3 border-amber-300">
                   <div className="flex items-center gap-3">
@@ -397,7 +409,72 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
                 })}
               </div>
             )}
+
+            {closestListed.length > 0 && (
+              <div className="space-y-2 pt-4" data-testid="closest-rides">
+                <h3 className="font-semibold">{closestListed.length === 1 ? "Closest rider" : "Closest riders"}</h3>
+                <p className="text-sm text-slate-600">
+                  Not within 5 km and an hour of you, but going {toAirport ? "to" : "from"} the same airport. Sharing could still save you both
+                  money.
+                </p>
+                {closestListed.map((m) => {
+                  const req = requestFor(m.trip_id);
+                  return (
+                    <div key={m.trip_id} className="card space-y-3 border-dashed">
+                      <div className="flex items-center gap-3">
+                        <Avatar src={m.photo_url} name={m.first_name} />
+                        <div className="min-w-0 flex-1 text-sm">
+                          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-semibold">{m.first_name}</span>
+                            {m.id_verified && <IdVerifiedBadge small />}
+                            {m.boarding_pass_verified ? <VerifiedBadge small /> : <PassNotVerifiedTag />}
+                            {!m.photo_url && <NoPhotoTag />}
+                            {m.flight_checked === false && <FlightNotCheckedTag />}
+                          </p>
+                          <RatingLine stats={ratings.get(m.trip_id)} />
+                          <p className="text-slate-600">
+                            {m.area} · {m.distance_band}
+                          </p>
+                          <p className="text-slate-600">
+                            {timeGap(m.minutes_apart, toAirport)}
+                            {m.same_terminal && m.terminal ? ` · same terminal` : ""}
+                          </p>
+                          {m.seats != null && (
+                            <p className="mt-1">
+                              <PartyIcons seats={m.seats} bags={m.bags} />
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      {biggerCar(m) && <BiggerCarNote {...biggerCar(m)!} />}
+                      {req ? (
+                        <RequestState status={req.status} expiresAt={req.expires_at} name={m.first_name} chatId={req.id} mine={req.from_user_id === user.id} askAgain={askAgain(m, req)} />
+                      ) : (
+                        <OutsideFiltersAsk
+                          action={requestMatch.bind(null, id, m.trip_id)}
+                          name={m.first_name}
+                          title="A bit out of your way"
+                          message={`${m.first_name} is ${m.distance_band} from you and ${timeGap(m.minutes_apart, toAirport)}. One of you may need to wait or add a stop. Ask anyway?`}
+                          askLabel="Ask anyway"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
+        )}
+
+        {trip.status === "open" && (
+          <InviteBuddy
+            tripId={trip.id}
+            direction={trip.direction}
+            airport={trip.airport_iata}
+            rideIso={trip.ride_time}
+            area={trip.area}
+            noMatches={listed.length + outsideListed.length + incoming.length + chats.length === 0}
+          />
         )}
 
         {needsPhoto && <AddPhoto userId={user.id} />}
