@@ -10,6 +10,11 @@ function julian(isoDate: string) {
   return Math.round((d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86_400_000) + 1;
 }
 
+/** The date n days after an ISO date, as an ISO date. */
+function daysAfter(isoDate: string, n: number) {
+  return new Date(Date.parse(`${isoDate}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** A PNG of a boarding pass barcode (IATA BCBP in PDF417), like a screenshot from the airline app. */
 async function boardingPassImage(name: string, flight: string, from: string, to: string, date: string) {
   const pad = (s: string, n: number) => s.padEnd(n).slice(0, n);
@@ -30,8 +35,9 @@ test("a matching boarding pass gives the trip a Pass verified badge; someone els
   await upload.setInputFiles({ name: "pass.png", mimeType: "image/png", buffer: await boardingPassImage("SHAH/BELA", "6E2131", "BLR", "DEL", tomorrow()) });
   await expect(page.getByText("The name on this boarding pass doesn't match your profile name, Asha Rao.", { exact: false })).toBeVisible();
 
-  // Her pass for another day: refused too.
-  await upload.setInputFiles({ name: "pass.png", mimeType: "image/png", buffer: await boardingPassImage("RAO/ASHA MS", "6E2131", "BLR", "DEL", "2026-01-01") });
+  // Her pass for another day: refused too. Passes print only the day of the year, so a fixed date
+  // would clash with the trip's date once a year (1 Jan 2026 failed on 31 Dec 2026): use ten days later.
+  await upload.setInputFiles({ name: "pass.png", mimeType: "image/png", buffer: await boardingPassImage("RAO/ASHA MS", "6E2131", "BLR", "DEL", daysAfter(tomorrow(), 10)) });
   await expect(page.getByText(/This boarding pass is for a different flight, date or airport/)).toBeVisible();
 
   // Her own pass for this flight: verified.
