@@ -93,6 +93,22 @@ export function dayOfYear(isoDate: string) {
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 0)) / 86_400_000);
 }
 
+/** The day before a "2026-12-01" date, as "2026-11-30". */
+function dayBefore(isoDate: string) {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * Days of the year a genuine pass for this trip can carry. A pass shows the day the flight takes
+ * off. Going to the airport, that's the trip's date. Coming from it, riders often give the day they
+ * land, so an overnight flight (AI2515, Delhi 22:00 → Bengaluru 00:55) took off the day before.
+ */
+export function passDays(trip: Pick<TripForPass, "flightDate" | "direction">) {
+  const day = dayOfYear(trip.flightDate);
+  return trip.direction === "from_airport" ? [day, dayOfYear(dayBefore(trip.flightDate))] : [day];
+}
+
 export type TripForPass = {
   profileName: string;
   flightNumber: string;
@@ -108,11 +124,11 @@ export function checkBoardingPass(raw: string, trip: TripForPass): PassCheck {
   const pass = parseBoardingPass(raw);
   if (!pass) return { ok: false, reason: "unreadable" };
   const wanted = splitFlight(trip.flightNumber);
-  const day = dayOfYear(trip.flightDate);
+  const days = passDays(trip);
   const legOk = pass.legs.some(
     (l) =>
       flightKey(l.carrier, l.flight) === wanted &&
-      l.julianDate === day &&
+      days.includes(l.julianDate) &&
       (trip.direction === "to_airport" ? l.from : l.to) === trip.airportIata.toUpperCase(),
   );
   if (!legOk) return { ok: false, reason: "flight" };
