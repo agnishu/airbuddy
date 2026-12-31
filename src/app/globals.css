@@ -27,3 +27,26 @@
 @utility card {
   @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm;
 }
+
+/* Plane loading animation (PlaneLoader, and the same look in public/open.html). */
+@keyframes plane-fly {
+  0% { transform: translateX(-70px) translateY(6px); opacity: 0; }
+  15% { opacity: 1; }
+  50% { transform: translateX(0) translateY(-6px); }
+  85% { opacity: 1; }
+  100% { transform: translateX(70px) translateY(6px); opacity: 0; }
+}
+@keyframes cloud-drift {
+  from { transform: translateX(60px); }
+  to { transform: translateX(-60px); }
+}
+@keyframes trail-dash {
+  to { stroke-dashoffset: -24; }
+}
+.plane-fly { animation: plane-fly 2.4s ease-in-out infinite; }
+.cloud-drift { animation: cloud-drift 4s linear infinite; }
+.cloud-drift-slow { animation: cloud-drift 6.5s linear infinite; }
+.trail-dash { animation: trail-dash 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .plane-fly, .cloud-drift, .cloud-drift-slow, .trail-dash { animation-duration: 0s; animation-iteration-count: 1; opacity: 1; transform: none; }
+}
