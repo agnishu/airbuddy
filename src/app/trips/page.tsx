@@ -1,3 +1,4 @@
+import { HowItWorks } from "@/components/HowItWorks";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Header } from "@/components/Header";
@@ -98,14 +99,10 @@ export default async function TripsPage({ searchParams }: PageProps<"/trips">) {
             <div>
               <p className="text-lg font-semibold">Where are you flying next?</p>
               <p className="mt-1 text-sm text-slate-600">
-                Add your flight and we&apos;ll show travellers within 5 km leaving within an hour of you. It takes about a minute.
+                Find travellers within 5 km leaving within an hour of you, and split the cab. It takes about a minute.
               </p>
             </div>
-            <ol className="space-y-2 text-sm text-slate-700">
-              <li>1. Enter your flight number. We fill in the times.</li>
-              <li>2. Add your pickup address. Others only see your area.</li>
-              <li>3. Ask a match to share, chat, and split the cab.</li>
-            </ol>
+            <HowItWorks />
           </div>
         )}
         {trips.map((t) => {
