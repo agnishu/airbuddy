@@ -50,3 +50,29 @@
 @media (prefers-reduced-motion: reduce) {
   .plane-fly, .cloud-drift, .cloud-drift-slow, .trail-dash { animation-duration: 0s; animation-iteration-count: 1; opacity: 1; transform: none; }
 }
+
+/* Empty Your trips screen: animated steps (HowItWorks). Every scene's last frame is its resting picture. */
+.how-rise, .how-pop, .how-drop, .how-takeoff, .how-drive, .how-ripple { transform-box: fill-box; transform-origin: center; }
+@keyframes how-rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes how-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes how-pop { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes how-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes how-drop { 0% { transform: translateY(-70px); opacity: 0; } 60% { transform: translateY(4px); opacity: 1; } 80% { transform: translateY(-3px); } 100% { transform: none; opacity: 1; } }
+@keyframes how-takeoff { 0% { transform: none; } 30% { transform: translateX(22px); } 100% { transform: translate(52px, -70px) rotate(-28deg); } }
+@keyframes how-drive { from { transform: none; } to { transform: translateX(86px); } }
+@keyframes how-draw { from { stroke-dashoffset: 120; } to { stroke-dashoffset: 0; } }
+@keyframes how-ripple { 0% { transform: scale(.2); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes how-progress { from { width: 0; } to { width: 100%; } }
+.how-rise { animation: how-rise .5s ease-out both; }
+.how-fade { animation: how-fade .5s ease-out both; }
+.how-pop { animation: how-pop .45s ease-out both; }
+.how-type { animation: how-type .9s steps(7, end) both; }
+.how-drop { animation: how-drop .8s ease-out both; }
+.how-takeoff { animation: how-takeoff 1.4s ease-in both; }
+.how-drive { animation: how-drive 1.2s ease-in-out both; }
+.how-draw { animation: how-draw .9s ease-out both; }
+.how-ripple { animation: how-ripple 1s ease-out both; }
+.how-progress { animation: how-progress linear both; }
+@media (prefers-reduced-motion: reduce) {
+  .how-rise, .how-fade, .how-pop, .how-type, .how-drop, .how-takeoff, .how-drive, .how-draw, .how-ripple { animation-duration: 0s; animation-delay: 0s !important; }
+}
