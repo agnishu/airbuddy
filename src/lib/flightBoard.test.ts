@@ -63,6 +63,36 @@ test("arrivals board: time is landing time, date is the day it took off", () => 
   assert.deepEqual(parseBoard(null, "to_airport"), []);
 });
 
+test("two airlines from the same city at the same minute both show", () => {
+  // 31 Dec 2026: Air India AI2515 and IndiGo 6E846 both landed from Delhi at 00:55; AI2515 was lost.
+  const at = (number: string, name: string, iata: string, status?: string) => ({
+    ...blrDel,
+    number,
+    ...(status ? { codeshareStatus: status } : {}),
+    airline: { name, iata },
+    departure: end("DEL", "Delhi", "2026-12-30 22:00+05:30", "2026-12-30 16:30Z", "3"),
+    arrival: end("BLR", "Bengaluru", "2026-12-31 00:55+05:30", "2026-12-30 19:25Z", "2"),
+  });
+  const rows = parseBoard(
+    {
+      arrivals: [
+        at("6E 846", "IndiGo", "6E", "IsOperator"),
+        at("AI 2515", "Air India", "AI", "Unknown"),
+        at("TK 4562", "Turkish Airlines", "TK", "IsCodeshared"),
+        at("AI 2515", "Air India", "AI"),
+      ],
+    },
+    "from_airport",
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.number, r.time, r.flightDate, r.alsoAs.join()]),
+    [
+      ["6E846", "00:55", "2026-12-30", "TK4562"],
+      ["AI2515", "00:55", "2026-12-30", ""],
+    ],
+  );
+});
+
 test("slots, halves and filters", () => {
   assert.equal(slotAt(3), "early");
   assert.equal(slotAt(11), "morning");

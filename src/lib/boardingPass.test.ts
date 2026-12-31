@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkBoardingPass, dayOfYear, nameMatches, parseBoardingPass } from "./boardingPass.ts";
+import { checkBoardingPass, dayOfYear, nameMatches, parseBoardingPass, passDays } from "./boardingPass.ts";
 
 // Builds a one-leg BCBP string the way airlines print it.
 function pass(name: string, from: string, to: string, carrier: string, flight: string, julian: number, extra = "") {
@@ -58,6 +58,22 @@ test("checks flight, date, airport and name", () => {
   assert.deepEqual(checkBoardingPass(pass("RAO/ASHA MS", "DEL", "BLR", "6E", "123", 339), { ...trip, direction: "from_airport" }), { ok: true });
   assert.deepEqual(checkBoardingPass(pass("SHAH/BELA", "BLR", "DEL", "6E", "123", 339), trip), { ok: false, reason: "name" });
   assert.deepEqual(checkBoardingPass(pass("RAO/ASHA MS", "BLR", "DEL", "6E", "123", 339, ">5180"), { ...trip, flightNumber: "6E 0123" }), { ok: true });
+});
+
+test("overnight arrival: a pass dated the day before the landing day is accepted", () => {
+  // AI2515 leaves Delhi 22:00 on 30 Dec and lands in Bengaluru 00:55 on 31 Dec; the pass says 30 Dec (day 364).
+  const landing = { profileName: "Nishant Agrawal", flightNumber: "AI2515", flightDate: "2026-12-31", airportIata: "BLR", direction: "from_airport" as const };
+  const ai = (julian: number) => pass("AGRAWAL/NISHANT MR", "DEL", "BLR", "AI", "2515", julian);
+  assert.deepEqual(checkBoardingPass(ai(364), landing), { ok: true });
+  assert.deepEqual(checkBoardingPass(ai(365), landing), { ok: true }, "same-day flight still fine");
+  assert.deepEqual(checkBoardingPass(ai(363), landing), { ok: false, reason: "flight" }, "two days off is not");
+  assert.deepEqual(checkBoardingPass(ai(1), landing), { ok: false, reason: "flight" }, "the day after is not");
+  // Going to the airport the pass date is the trip date exactly.
+  assert.deepEqual(checkBoardingPass(pass("RAO/ASHA MS", "BLR", "DEL", "6E", "123", 338), trip), { ok: false, reason: "flight" });
+  // Across the new year: landing 1 Jan 2027, took off 31 Dec 2026 (day 365).
+  assert.deepEqual(passDays({ flightDate: "2027-01-01", direction: "from_airport" }), [1, 365]);
+  assert.deepEqual(passDays({ flightDate: "2029-01-01", direction: "from_airport" }), [1, 366], "after a leap year");
+  assert.deepEqual(passDays({ flightDate: "2027-01-01", direction: "to_airport" }), [1]);
 });
 
 test("finds the right leg on a two-leg pass", () => {

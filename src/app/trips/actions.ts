@@ -9,8 +9,9 @@ import { FlightLookupError, lookupFlight } from "@/lib/flights";
 import { OVER_ADDRESS_LIMIT, withinAddressLimit } from "@/lib/addressQuota";
 import { findAirport, placeDetails, PlacesError, reverseGeocode } from "@/lib/places";
 import { kerbsideTime, normalizeFlightNumber, type Direction } from "@/lib/rideTime";
-import { checkBoardingPass, type PassCheck } from "@/lib/boardingPass";
+import { checkBoardingPass, flightKey, parseBoardingPass, passDays, type PassCheck } from "@/lib/boardingPass";
 import { createServiceClient, requireUser } from "@/lib/supabase/server";
+import { logNote } from "@/lib/errorLog";
 
 export async function getPlace(placeId: string, sessionToken: string) {
   const { user } = await requireUser();
@@ -252,6 +253,12 @@ export async function verifyBoardingPass(tripId: string, barcodes: string[]): Pr
     if (rank[result.ok ? "ok" : result.reason] > rank[best.ok ? "ok" : best.reason]) best = result;
   }
   if (!best.ok) {
+    // Keep why it failed (never the name or booking code), so a rider's "it didn't work" can be traced.
+    const legs = texts
+      .flatMap((t) => parseBoardingPass(t)?.legs ?? [])
+      .map((l) => `${flightKey(l.carrier, l.flight)} ${l.from}-${l.to} day ${l.julianDate}`);
+    const note = `[boarding-pass] Scan failed (${best.reason}) for trip ${trip.id}: ${trip.flight_number} ${trip.direction} ${trip.airport_iata} on ${trip.flight_date} (day ${passDays({ flightDate: trip.flight_date, direction: trip.direction }).join(" or ")}); pass ${legs.length ? legs.join(", ") : "not readable"}`;
+    after(() => logNote(note));
     return {
       error: {
         unreadable: "That doesn't look like a boarding pass barcode. Try a sharper photo of the barcode, or the PDF from the airline.",

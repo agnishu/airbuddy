@@ -80,6 +80,8 @@ export function TripForm({
   const flight = legIndex === null ? undefined : flights?.[legIndex];
   const flightEnd = flight ? (toAirport ? flight.departure : flight.arrival) : null;
   const showLegChoice = !!flights && flights.length > 1 && (!flight || pickingLeg);
+  // Every option flies the same route, so they differ only by day (e.g. an overnight flight looked up by its landing day).
+  const sameRoute = !!flights && flights.length > 1 && flights.every((f) => f.departure.iata === flights[0].departure.iata && f.arrival.iata === flights[0].arrival.iata);
   // The airport this trip is at, once known: from the looked-up flight, or picked by hand.
   const knownAirport = manual ? manualAirport : !showLegChoice ? flightEnd?.iata : undefined;
 
@@ -420,7 +422,11 @@ export function TripForm({
 
         {showLegChoice && flights && (
           <fieldset className="space-y-2">
-            <legend className="label">This flight number flies more than one route that day. Which one are you on?</legend>
+            <legend className="label">
+              {sameRoute
+                ? "This flight runs on more than one day around that date. Check the day it leaves: which one are you on?"
+                : "This flight number flies more than one route that day. Which one are you on?"}
+            </legend>
             {flights.map((f, i) => (
               <label
                 key={i}
@@ -435,14 +441,25 @@ export function TripForm({
                   // Tapping the route that's already chosen (after "Change route") fires no change, only a click.
                   onClick={() => legIndex === i && pickLeg(i)}
                 />
-                <span>
-                  <span className="block font-semibold">
-                    {f.departure.city || f.departure.iata} ({f.departure.iata}) → {f.arrival.city || f.arrival.iata} ({f.arrival.iata})
+                {sameRoute ? (
+                  // Same route twice (an overnight flight on two nights): the day it leaves is what differs.
+                  <span>
+                    <span className="block font-semibold">Leaves {formatTime(f.departure.time)}</span>
+                    <span className="block text-slate-600">
+                      {f.departure.city || f.departure.iata} ({f.departure.iata}) → {f.arrival.city || f.arrival.iata} ({f.arrival.iata}) · lands{" "}
+                      {formatTime(f.arrival.time)}
+                    </span>
                   </span>
-                  <span className="block text-slate-600">
-                    Departs {formatTime(f.departure.time)} · lands {formatTime(f.arrival.time)}
+                ) : (
+                  <span>
+                    <span className="block font-semibold">
+                      {f.departure.city || f.departure.iata} ({f.departure.iata}) → {f.arrival.city || f.arrival.iata} ({f.arrival.iata})
+                    </span>
+                    <span className="block text-slate-600">
+                      Departs {formatTime(f.departure.time)} · lands {formatTime(f.arrival.time)}
+                    </span>
                   </span>
-                </span>
+                )}
               </label>
             ))}
           </fieldset>
@@ -466,13 +483,13 @@ export function TripForm({
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{flights && flights.length > 1 ? "Your route" : "Flight found"}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{flights && flights.length > 1 ? (sameRoute ? "Your flight" : "Your route") : "Flight found"}</p>
                 <button
                   type="button"
                   className="-my-2 -mr-2 shrink-0 px-2 py-2 text-sm font-medium text-sky-700"
                   onClick={() => (flights && flights.length > 1 ? setPickingLeg(true) : changeFlight())}
                 >
-                  {flights && flights.length > 1 ? "Change route" : "Change"}
+                  {flights && flights.length > 1 ? (sameRoute ? "Change day" : "Change route") : "Change"}
                 </button>
               </div>
               <p className="font-semibold text-slate-900">

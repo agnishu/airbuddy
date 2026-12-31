@@ -167,24 +167,28 @@ export function parseBoard(payload: unknown, direction: Direction): BoardFlight[
     });
   }
 
-  // The flight that actually flies, with its codeshare numbers listed under it.
+  // Every flight that actually flies gets its own row, even when two airlines leave for (or come
+  // from) the same city at the same minute, like AI2515 and 6E846 from Delhi at 00:55. Only rows
+  // marked as codeshares are folded in, listed under a flight at that time and place.
   const flying = new Map<string, BoardFlight>();
-  const seen = new Set<string>();
+  const bySlot = new Map<string, BoardFlight>();
   for (const r of rows.filter((r) => !r.codeshare)) {
-    const key = `${r.at}|${r.placeIata}`;
-    if (seen.has(`${key}|${r.number}`)) continue;
-    seen.add(`${key}|${r.number}`);
-    if (!flying.has(key)) {
-      flying.set(key, withoutFlag(r));
-    }
+    const slot = `${r.at}|${r.placeIata}`;
+    if (flying.has(`${slot}|${r.number}`)) continue;
+    const row = withoutFlag(r);
+    flying.set(`${slot}|${r.number}`, row);
+    if (!bySlot.has(slot)) bySlot.set(slot, row);
   }
   for (const r of rows.filter((r) => r.codeshare)) {
-    const main = flying.get(`${r.at}|${r.placeIata}`);
+    const slot = `${r.at}|${r.placeIata}`;
+    const main = bySlot.get(slot);
     if (main) {
-      if (!main.alsoAs.includes(r.number)) main.alsoAs.push(r.number);
+      if (main.number !== r.number && !main.alsoAs.includes(r.number)) main.alsoAs.push(r.number);
     } else {
       // No operating flight listed for it: show the codeshare itself rather than lose the flight.
-      flying.set(`${r.at}|${r.placeIata}`, withoutFlag(r));
+      const row = withoutFlag(r);
+      flying.set(`${slot}|${r.number}`, row);
+      bySlot.set(slot, row);
     }
   }
   return [...flying.values()].sort((a, b) => a.at.localeCompare(b.at) || a.number.localeCompare(b.number));

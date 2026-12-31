@@ -36,3 +36,18 @@ async function sendSpikeAlert(count: number, latest: { source: string; message: 
   await deliverPending();
 }
 
+/**
+ * Notes something that went wrong for one rider (not a server fault) in the dashboard's error log,
+ * so it can be traced later. Unlike logError it never sends an error-spike alert on its own.
+ */
+export async function logNote(...args: unknown[]) {
+  console.warn(...args);
+  const key = supabaseSecretKey();
+  if (!supabaseUrl || !key) return;
+  try {
+    const db = createClient(supabaseUrl, key, { auth: { persistSession: false } });
+    await db.from("app_errors").insert(errorText(args));
+  } catch {
+    // The console line above is the fallback.
+  }
+}
